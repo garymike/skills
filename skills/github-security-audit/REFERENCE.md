@@ -6,6 +6,8 @@
 |---|---|---|---|
 | Dependabot alerts | ✓ all repos | ✓ | ✓ |
 | Dependabot auto-fix PRs | ✓ all repos | ✓ | ✓ |
+| Dependabot malware alerts | ✓ all repos | ✓ | ✓ |
+| Grouped security updates | ✓ all repos | ✓ | ✓ |
 | Secret scanning (public repos) | ✓ | ✓ | ✓ |
 | Secret scanning (private repos) | ✗ use gitleaks | ✗ | ✓ |
 | Push protection (public repos) | ✓ | ✓ | ✓ |
@@ -34,6 +36,46 @@ for repo in <repo1> <repo2>; do
   gh api repos/<owner>/$repo/automated-security-fixes -X PUT
 done
 ```
+
+### Malware alerts (free, UI only)
+
+Dependabot malware alerts flag a dependency that matches a malicious-package advisory in the GitHub Advisory Database (Composer, Go, Maven, npm, NuGet, pip, RubyGems, Rust). They are a separate toggle from Dependabot alerts, need alerts on first, and start **off**, a repo created from a template included.
+
+There is no way to read or set the toggle from the API. Checked 2026-12-09: `security_and_analysis` on the repo has no malware key, an org's code security configuration has none either (and personal accounts have no configurations), and guessed endpoints such as `repos/<owner>/<repo>/malware-alerts` return 404. So:
+
+- Ask the owner to switch it on per repo: Settings → Advanced Security → Dependabot → **Malware alerts**.
+- Record the confirmation date in memory; it is a quarterly manual check, like 2FA.
+- Each run, re-read `gh api repos/<owner>/<repo> --jq .security_and_analysis` on one repo and look for a new key. The day one appears, replace this manual step with a real check.
+
+Malware alerts arrive as Dependabot alerts, so the existing alert-count checks cover them once the toggle is on.
+
+### Grouped security updates (free, all repos)
+
+Without grouping, Dependabot opens one security PR per advisory. Group them in `dependabot.yml`, one group per ecosystem entry:
+
+```yaml
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
+      # version-update groups follow; groups without applies-to cover version updates
+```
+
+Prefer this to the repo's **Grouped security updates** toggle (Settings → Advanced Security → Dependabot). The toggle cannot be read or set through any API, so the audit cannot verify it and a template cannot carry it; the file can be both. GitHub's own text on the toggle says to disable it and use `dependabot.yml` for advanced configuration.
+
+Check:
+
+```bash
+gh api repos/<owner>/<repo>/contents/.github/dependabot.yml --jq .content | base64 -d   | python -c "import sys,re; y=sys.stdin.read(); print(len(re.findall(r'^\s*-\s*package-ecosystem:', y, re.M)), 'entries,', len(re.findall(r'applies-to:\s*security-updates', y)), 'security groups')"
+```
+
+Fewer security groups than entries is a Low finding. Skip repos that use Renovate (`renovate.json`, `.github/renovate.json`, `renovate.json5`, `.renovaterc`); Renovate groups its own PRs.
+
+Trade-off to tell the owner: a grouped PR holds every fix for that ecosystem, so one bump that breaks the build holds back the rest. Closing the group PR makes Dependabot fall back to individual PRs.
 
 ### Delete-branch-on-merge (free, all repos)
 

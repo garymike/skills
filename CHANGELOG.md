@@ -6,6 +6,20 @@ All notable changes to this repo are documented here. Versions match the
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.0] - 2026-12-09
+
+### Added
+- **github-security-audit: malware alerts and grouped security updates.** Neither was checked, and
+  the 2026-12-07 audit's follow-up found malware alerts off and security updates ungrouped across
+  the estate. (1) *Malware alerts* are a separate Dependabot toggle that starts off, a repo created
+  from a template included, and no REST, GraphQL or security-configuration field reads or writes it.
+  The checklist adds it as a quarterly manual item, like 2FA, and has every run re-read
+  `security_and_analysis` so it becomes an automated check as soon as GitHub exposes a field.
+  (2) *Grouped security updates* are checked in `dependabot.yml`: every `package-ecosystem` entry
+  needs an `applies-to: security-updates` group. Read from the file, not the repo toggle, which
+  no API exposes. Renovate repos are exempt. A missing group, or malware alerts unconfirmed at the
+  quarterly check, is Low. The reference adds both fixes and the free-vs-paid rows.
+
 ## [0.9.4] - 2026-11-12
 
 ### Changed
