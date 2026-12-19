@@ -6,6 +6,24 @@ All notable changes to this repo are documented here. Versions match the
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.0] - 2026-12-19
+
+### Added
+- **github-security-audit: Dependabot auto-merge digest.** The estate now auto-merges Dependabot PRs
+  through two workflows in repo-template: `dependabot-automerge.yml`, which applies a per-repo
+  level, `tested` / `scanned` / `manual`, read from `repo-metadata.yml`; and
+  `dependabot-keep-current.yml`, which keeps strict queues moving. A new read-only script,
+  `scripts/automerge_digest.py`, checks each repo's declared level against its real settings
+  (required checks, strict, Allow auto-merge, the switch and dispatch variables, both workflows). It
+  reports what auto-merged and what was merged by hand in the window, what the policy held for the
+  owner and why, and what it has not evaluated yet. The weekly report pastes the digest into
+  Section 1 and its findings into Section 2. New Medium findings: auto-merge on with no required
+  checks, a `tested` repo whose required checks are all scans, a stalled `keep-current`, a dispatch
+  workflow without `workflow_dispatch:`. Failures are escalated only when the latest run failed. The
+  reference documents the levels, the setup, and four behaviours found on the rollout day:
+  `GITHUB_TOKEN` branch updates start no runs, private repos need `checks: read`/`statuses: read`,
+  `fetch-metadata` rejects non-Dependabot commits, and `GITHUB_TOKEN` merges trigger no push deploys.
+
 ## [0.10.0] - 2026-12-09
 
 ### Added
