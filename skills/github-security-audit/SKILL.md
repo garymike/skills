@@ -28,6 +28,7 @@ Run all checks per active non-fork repo. Run in parallel where possible.
 - [ ] Personal access tokens audited, unused ones revoked — github.com/settings/tokens
 - [ ] SSH keys scoped to active machines only — github.com/settings/keys
 - [ ] Collaborators reviewed, former contributors removed
+- [ ] **Malware alerts on in every repo** — each repo's Settings → Advanced Security → Dependabot → *Malware alerts*. No REST, GraphQL or security-configuration field reads or writes it, so the audit cannot see it; a new repo (template included) starts with it off. **Quarterly, like 2FA:** record the date the owner confirms it in memory and ask again after ~90 days, or sooner for repos created since. Each run, re-read one repo's `security_and_analysis` for a new malware key and switch to an automated check if one appears. See [malware alerts](REFERENCE.md#malware-alerts-free-ui-only).
 
 ### Per-repo automated checks
 - [ ] **Dependabot alerts** enabled (`gh api repos/<owner>/<repo>/vulnerability-alerts`)
@@ -35,6 +36,7 @@ Run all checks per active non-fork repo. Run in parallel where possible.
 - [ ] **Open alerts, all states** — query `open` *and* `auto_dismissed`, never `open` alone, then probe the alert numbers above the highest one listed with direct GETs: the list endpoint has omitted an open alert under every filter. See [alert reality checks](REFERENCE.md#dependabot-alert-reality-checks).
 - [ ] **Dependabot updater health** — check the run conclusions of the `Dependabot Updates` workflow. A failing updater invalidates the alert count.
 - [ ] **Dependabot ecosystems** — compare declared `package-ecosystem` entries against the manifests present. Security updates fire without one; routine version updates do not.
+- [ ] **Security updates grouped** — every `package-ecosystem` entry in `.github/dependabot.yml` has a group with `applies-to: security-updates`. Read it from the file, not the repo's *Grouped security updates* toggle, which no API exposes. Repos updated by Renovate (a `renovate.json` or similar) are exempt. See [grouped security updates](REFERENCE.md#grouped-security-updates-free-all-repos).
 - [ ] **Secret scanning** — public repos: native (free); private repos: check for gitleaks workflow
 - [ ] **Push protection** — public repos only on free plan (blocks secret commits natively)
 - [ ] **Branch protection** — public repos: check rules; private repos: note Pro required
@@ -96,7 +98,7 @@ After the table, list findings grouped under **High**, **Medium**, and **Low** h
 Severity definitions:
 - **High** — Dependabot off, secrets hardcoded in public repo, 2FA method not confirmed at the quarterly check (never High in between), push protection off on public repo, `security.yml` failing at `startup_failure` (present but scanning nothing), an open or auto-dismissed high/critical advisory, a failing Dependabot updater (the alert count cannot be trusted while it is red)
 - **Medium** — No branch protection on public repos, gitleaks missing on private repos, Actions permissions not read-only, unpinned action versions, missing `security.yml` on repos that should have it, scheduled security run failing, caller pinned to a SHA with a known-fixed bug, auto-triage rule left on for a repo whose build output ships to users, no required status checks on a repo with CI
-- **Low** — Delete-on-merge off, no SECURITY.md, CodeQL not enabled, stale public repos, missing `repo-metadata.yml`, caller pin more than ~4 weeks behind the shared workflow, Dependabot ecosystems missing for manifests that are present (security updates still fire; routine bumps do not)
+- **Low** — Delete-on-merge off, no SECURITY.md, CodeQL not enabled, stale public repos, missing `repo-metadata.yml`, caller pin more than ~4 weeks behind the shared workflow, Dependabot ecosystems missing for manifests that are present (security updates still fire; routine bumps do not), an ecosystem entry with no `applies-to: security-updates` group (one PR per advisory instead of one per ecosystem), malware alerts not confirmed at the quarterly check
 
 Report a red Dependabot updater as its own finding, above the alerts it was supposed to raise. Like a broken `security.yml`, it reads as covered on every other check.
 
@@ -106,7 +108,7 @@ Report a broken workflow as its own finding with the failing step named, not as 
 
 One row per distinct fix. Columns: **Fix** | **Repos** | **Cost**. Only list free fixes unless the user has pre-approved paid ones. End with a one-line note: "Say the word and I'll batch-apply the free fixes (or a subset)."
 
-Then add the account-level manual reminder (OAuth apps, PATs, SSH keys) as a brief bulleted list after the table. Include the 2FA method only when the quarterly check is due; otherwise state the date it was last confirmed and when it is next due.
+Then add the account-level manual reminder (OAuth apps, PATs, SSH keys) as a brief bulleted list after the table. Include the 2FA method and the malware-alerts toggle only when their quarterly check is due, or, for malware alerts, when a repo was created since the last confirmation (name it); otherwise state the date each was last confirmed and when it is next due.
 
 ## Fixing findings
 
