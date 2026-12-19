@@ -49,6 +49,7 @@ Run all checks per active non-fork repo. Run in parallel where possible.
 - [ ] **Sensitive files** in public repos (scan git tree for `.env`, `.pem`, `.key`, credentials)
 - [ ] **Visibility intent** — read `.github/repo-metadata.yml`; compare `visibility:` field against actual repo visibility; flag mismatches as a finding. If file is missing, note it and infer intent from README/description as a fallback. If user has explicitly confirmed visibility, treat as acknowledged.
 - [ ] **Caller shape** — every `security.yml` has a top-level `permissions: contents: read` block, no `secrets: inherit`, and `upload-sarif: false` on private repos. See [the caller shape](REFERENCE.md#add-the-securityyml-caller-free-all-repos).
+- [ ] **Dependabot auto-merge** — run `python scripts/automerge_digest.py <owner> [<owner>…]` (read-only, `gh` only). It checks each repo's declared `automerge:` level (`tested` / `scanned` / `manual` in `repo-metadata.yml`) against its real settings: required checks, strict, Allow auto-merge, `DEPENDABOT_AUTOMERGE`, `AUTOMERGE_DISPATCH`, and the two workflows. It also lists what auto-merged, what the policy held for the owner, and what it hasn't evaluated yet. See [auto-merge](REFERENCE.md#dependabot-auto-merge).
 - [ ] **Workflow run health** — a repo can have `security.yml` and still be scanning nothing. Check per trigger, not just the newest run, and when several repos fail the same trigger inside one window, check GitHub's incident feed before diagnosing the callers. See [workflow run health](REFERENCE.md#workflow-run-health).
 
 #### Why workflow health needs its own check
@@ -91,14 +92,16 @@ Use ✅ / ❌ / ⚠️ in each cell. Add a short inline note where context helps
 
 **Workflow health** is scored on the last run of *each* trigger, not the newest run overall. Mark ❌ for `startup_failure` or a failing scheduled run, ⚠️ for a stale pin or a repo whose scheduled run has never fired, ✅ only when both push and schedule are green. Never let a green push run stand in for a scheduled one.
 
+After the table and its notes, paste the **auto-merge digest** the script prints: its table, then the *Held for you* and *Not yet evaluated* lists. Move its findings into Section 2 at the severity it gives them. *Held for you* is the owner's to-do list: say how many are waiting at the top of the report, not only in the digest.
+
 ### Section 2 — Findings by severity
 
 After the table, list findings grouped under **High**, **Medium**, and **Low** headers. Each finding is a bullet with: what's wrong, which repos are affected, and one-line explanation of impact. Skip a severity group if there are no findings in it.
 
 Severity definitions:
 - **High** — Dependabot off, secrets hardcoded in public repo, 2FA method not confirmed at the quarterly check (never High in between), push protection off on public repo, `security.yml` failing at `startup_failure` (present but scanning nothing), an open or auto-dismissed high/critical advisory, a failing Dependabot updater (the alert count cannot be trusted while it is red)
-- **Medium** — No branch protection on public repos, gitleaks missing on private repos, Actions permissions not read-only, unpinned action versions, missing `security.yml` on repos that should have it, scheduled security run failing, caller pinned to a SHA with a known-fixed bug, auto-triage rule left on for a repo whose build output ships to users, no required status checks on a repo with CI
-- **Low** — Delete-on-merge off, no SECURITY.md, CodeQL not enabled, stale public repos, missing `repo-metadata.yml`, caller pin more than ~4 weeks behind the shared workflow, Dependabot ecosystems missing for manifests that are present (security updates still fire; routine bumps do not), an ecosystem entry with no `applies-to: security-updates` group (one PR per advisory instead of one per ecosystem), malware alerts not confirmed at the quarterly check
+- **Medium** — No branch protection on public repos, gitleaks missing on private repos, Actions permissions not read-only, unpinned action versions, missing `security.yml` on repos that should have it, scheduled security run failing, caller pinned to a SHA with a known-fixed bug, auto-triage rule left on for a repo whose build output ships to users, no required status checks on a repo with CI, auto-merge switched on with no required checks, a `tested` repo whose required checks are all scans, `Dependabot keep current` whose latest run failed (the queue is stalled), a workflow in `AUTOMERGE_DISPATCH` without a `workflow_dispatch:` trigger
+- **Low** — auto-merge PR open with auto-merge on for over 3 days, `Dependabot auto-merge` whose latest run failed, no `automerge:` level in `repo-metadata.yml`, a declared level with `DEPENDABOT_AUTOMERGE` not set, Delete-on-merge off, no SECURITY.md, CodeQL not enabled, stale public repos, missing `repo-metadata.yml`, caller pin more than ~4 weeks behind the shared workflow, Dependabot ecosystems missing for manifests that are present (security updates still fire; routine bumps do not), an ecosystem entry with no `applies-to: security-updates` group (one PR per advisory instead of one per ecosystem), malware alerts not confirmed at the quarterly check
 
 Report a red Dependabot updater as its own finding, above the alerts it was supposed to raise. Like a broken `security.yml`, it reads as covered on every other check.
 
@@ -131,6 +134,7 @@ This skill should be run on a weekly schedule to catch:
 - New repos not created from the template (missing `security.yml`)
 - Drift in settings (Dependabot disabled, Actions permissions changed, etc.)
 - Account-level items GHA cannot check (OAuth apps, PATs, SSH keys weekly; 2FA method quarterly)
+- What Dependabot auto-merge did that week, and what it left for the owner (the digest)
 
 The scheduled task (`weekly-github-security-audit`) simply invokes this skill — all logic lives here, not in the task prompt.
 
