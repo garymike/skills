@@ -6,6 +6,25 @@ All notable changes to this repo are documented here. Versions match the
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.1] - 2026-12-19
+
+### Changed
+- **secure-mcp-builder: evaluation harness moved to the `mcp` 2.x SDK** (`mcp` 1.30.0 → 2.3.0,
+  superseding Dependabot's #43). That bump broke the harness at import, because
+  `streamablehttp_client` was removed, but every check passed, since nothing in CI imported it.
+  `connections.py` now uses `streamable_http_client` over an `httpx2.AsyncClient` it owns, keeping
+  v1's 30 s / 300 s timeouts, and reads `Tool.input_schema` (v2 model fields are snake_case).
+  `httpx2` is pinned as a direct dependency. `references/python-server.md` and SKILL.md now teach
+  `MCPServer` (formerly `FastMCP`, whose import fails on 2.x), and `stateless_http` as a `run()`
+  argument.
+
+### Added
+- **`Harness smoke` CI job.** It installs the harness's pinned requirements and connects
+  `connections.py` to a real MCP server over stdio and streamable HTTP. It lists tools, calls one,
+  and imports `evaluation.py`. It is path-filtered to the harness and its test, so it runs on every
+  Dependabot bump there, and is deliberately not a required check. The test lives in `tests/`,
+  outside the skill package.
+
 ## [0.11.0] - 2026-12-19
 
 ### Added

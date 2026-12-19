@@ -1,6 +1,6 @@
 # Python MCP Server Guide (default stack)
 
-Stack: official `mcp` SDK (FastMCP API), Python 3.11+, `pydantic` for models, `httpx` for outbound calls, `uv` or pip-tools for pinned deps. Before coding, fetch current SDK docs: https://raw.githubusercontent.com/modelcontextprotocol/python-sdk/main/README.md (APIs move; verify signatures).
+Stack: official `mcp` SDK 2.x (`MCPServer`, formerly `FastMCP`), Python 3.11+, `pydantic` for models, `httpx` for outbound calls, `uv` or pip-tools for pinned deps. Before coding, fetch current SDK docs: https://raw.githubusercontent.com/modelcontextprotocol/python-sdk/main/README.md (APIs move; verify signatures). Porting v1 code: the SDK's `docs/migration.md`. The changes that bite first are `mcp.server.fastmcp` becoming `mcp.server.mcpserver`, camelCase model fields becoming snake_case (`input_schema`, `is_error`), and transport options moving from the constructor to `run()`.
 
 ## Project layout
 
@@ -9,7 +9,7 @@ myserver/
 ├── pyproject.toml            # pinned deps, tool config (ruff, mypy, pytest, pip-audit)
 ├── uv.lock
 ├── src/myserver/
-│   ├── server.py             # FastMCP app, transport wiring only
+│   ├── server.py             # MCPServer app, transport wiring only
 │   ├── tools/                # one module per tool group
 │   ├── auth.py               # token validation, principal mapping (remote)
 │   ├── clients.py            # downstream API clients, SSRF-safe fetcher
@@ -25,10 +25,10 @@ myserver/
 **Server and tools.** Register tools with typed signatures; pydantic models give the schema. Keep handlers thin: validate → authorize → call client → shape result.
 
 ```python
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from pydantic import BaseModel, Field
 
-mcp = FastMCP("acme-tickets")
+mcp = MCPServer("acme-tickets")
 
 class SearchIn(BaseModel):
     query: str = Field(min_length=1, max_length=200, description="Free-text search, e.g. 'login failures'")
@@ -73,7 +73,7 @@ settings = Settings()  # raises if incomplete
 ## Transports
 
 - **stdio (local):** `mcp.run(transport="stdio")`. No listener. Credentials via env (SEC-1).
-- **Streamable HTTP (remote):** run stateless (`stateless_http=True` where the SDK supports it) behind TLS. No in-memory per-session dicts; cross-call state is signed, user-bound, expiring handles (ST-2).
+- **Streamable HTTP (remote):** run stateless behind TLS: `mcp.run(transport="streamable-http", stateless_http=True)`. In SDK 2.x, `stateless_http`, `json_response`, `host` and `port` are `run()` (or `streamable_http_app()`) arguments, not constructor ones. No in-memory per-session dicts; cross-call state is signed, user-bound, expiring handles (ST-2).
 
 ## Lifecycle and persistence
 
