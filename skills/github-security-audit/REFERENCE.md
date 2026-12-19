@@ -616,6 +616,52 @@ A `dependabot.yml` listing only `github-actions` still receives security PRs for
 
 ---
 
+## Dependabot auto-merge
+
+Since 2026-12-19, Dependabot PRs auto-merge in most repos, gated by required checks. Two workflows in `garymike/repo-template` do it, and every switched-on repo carries copies:
+
+- **`dependabot-automerge.yml`** runs on each Dependabot PR. It reads the repo's level from `automerge:` in `.github/repo-metadata.yml` at the base commit, so a PR cannot raise its own level. It then turns on GitHub auto-merge for what that level allows, and GitHub merges once every required check passes.
+
+  | Level | Auto-merges | Use when the required checks… |
+  |---|---|---|
+  | `tested` | minor/patch in every ecosystem, Actions, security updates at any size | run the code (tests, type check, build) |
+  | `scanned` | Actions (minor/patch) and minor/patch security updates | are scans only |
+  | `manual` | nothing (also the default) | — |
+
+  Majors never auto-merge, and **below 1.0 a minor bump counts as a major**: Dependabot labels `windows` 0.58 → 0.62 as minor, but Cargo and npm treat it as breaking. The `garymike/security-workflows` pins always go through; Dependabot labels them `semver-major` because a branch ref has no version. The job refuses to act, and fails visibly, when the base branch requires no checks, because `gh pr merge --auto` there merges at once.
+- **`dependabot-keep-current.yml`** keeps strict queues moving. Every auto-merge leaves the other open PRs `BEHIND`, and neither Dependabot nor GitHub updates them. Merge queues would, but they are organisation-only. So this job updates the oldest auto-merge PR that is behind, one at a time, and dispatches the workflows in `AUTOMERGE_DISPATCH`.
+
+Per-repo setup:
+
+- `main` requires checks, through a ruleset or classic protection.
+- *Allow auto-merge* is on.
+- `DEPENDABOT_AUTOMERGE=true`.
+- If strict, `AUTOMERGE_DISPATCH` lists every workflow file that provides a required check, and each of those files has a `workflow_dispatch:` trigger.
+
+### The digest
+
+```bash
+python scripts/automerge_digest.py garymike 0-midi            # markdown for the report
+python scripts/automerge_digest.py garymike --days 7 --json   # raw data
+```
+
+It is read-only and needs only `gh` (variables and branch protection need admin read). For each repo it reports the level, whether auto-merge is live, and what merged in the window, split between `github-actions` and a person. Open Dependabot PRs fall into three groups:
+
+- **Held for you:** the workflow declined to auto-merge it, and the reason it logged is quoted. These are the owner's to-do list. They merge normally once their checks pass and the branch is up to date. Nothing needs bypassing. Use the PR's *Update branch* button, or `PUT /pulls/N/update-branch`.
+- **Not yet evaluated:** opened before the repo was switched on, or never updated since. `@dependabot rebase` makes the policy decide. Dependabot can take an hour or more to act on it.
+- **Stuck:** auto-merge has been on for more than 3 days without merging.
+
+Workflow failures are escalated only when the latest run failed; older failures followed by a green run are shown as information.
+
+### Why it is built this way (all hit on 2026-12-19)
+
+- **A branch update made with `GITHUB_TOKEN` starts no workflow runs**, so its required checks never report and the PR waits forever. `workflow_dispatch` is the one event that token can trigger. The dispatched runs report the same check names on the new head commit, which is what the required checks read.
+- **On a private repo, `GITHUB_TOKEN` cannot read a PR's `statusCheckRollup`** without `checks: read` and `statuses: read`. The error is `Resource not accessible by integration`. Public repos expose it anyway, so the bug showed up only in the first private repo.
+- **`fetch-metadata` rejects a PR containing a commit Dependabot did not write**, such as the merge commit from a branch update. `dependabot-automerge.yml` therefore skips PRs whose auto-merge is already on.
+- **Auto-merges made with `GITHUB_TOKEN` do not trigger push-to-main workflows** (Pages, image publish, CodeQL on push). `deploys-on-merge:` in `repo-metadata.yml` records where that matters; the weekly schedule still scans `main`.
+
+---
+
 ## Gotchas
 
 - `hasVulnerabilityAlertsEnabled` is not a valid `--json` field in `gh repo list` — use the API endpoint instead

@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""Weekly digest of Dependabot auto-merge across an estate. Read-only.
+
+For every active, non-fork repo of the given owners it reports:
+
+  * the declared level (`automerge:` in .github/repo-metadata.yml) and whether
+    the repo's real settings can support it;
+  * what Dependabot merged in the window, split into auto-merged (merged by
+    github-actions) and merged by a person;
+  * open Dependabot PRs: stuck with auto-merge on, held by the policy (with the
+    reason the workflow logged), or never evaluated;
+  * failures of the two auto-merge workflows in the window.
+
+Usage:
+  python automerge_digest.py garymike 0-midi            # markdown to stdout
+  python automerge_digest.py garymike --days 7 --json   # raw data
+
+Needs only the gh CLI, authenticated as the owner (variables and branch
+protection need admin read). No jq: Git Bash on Windows ships without it.
+"""
+import argparse
+import base64
+import json
+import re
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+
+AUTOMERGE_WF = "Dependabot auto-merge"
+KEEP_WF = "Dependabot keep current"
+STUCK_DAYS = 3
+# Required checks that only scan. A `tested` repo needs at least one other.
+SCAN_ONLY = re.compile(
+    r"^(scan / |gha-security / |sast / |iac-security / |codeql / |skill-audit / )"
+    r"|^(CodeQL|Semgrep OSS|Checkov|Analyze|analyze)\b|^CodeQL analyze"
+)
+LEVELS = ("tested", "scanned", "manual")
+
+
+def gh(*args):
+    p = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8")
+    return p.returncode, p.stdout, p.stderr
+
+
+def gh_json(*args):
+    rc, out, _ = gh(*args)
+    if rc:
+        return None
+    try:
+        return json.loads(out)
+    except ValueError:
+        return None
+
+
+def file_text(repo, path, ref=None):
+    q = f"repos/{repo}/contents/{path}" + (f"?ref={ref}" if ref else "")
+    d = gh_json("api", q)
+    if not isinstance(d, dict) or "content" not in d:
+        return None
+    return base64.b64decode(d["content"]).decode("utf-8", "replace")
+
+
+def meta_field(text, key):
+    if text is None:
+        return None
+    m = re.search(rf"^{key}:\s*([A-Za-z-]+)", text, re.M)
+    return m.group(1) if m else None
+
+
+def required_checks(repo, branch):
+    """(contexts, strict) from classic protection and rulesets combined."""
+    checks, strict = set(), False
+    d = gh_json("api", f"repos/{repo}/branches/{branch}/protection/required_status_checks")
+    if isinstance(d, dict):
+        checks |= {c.get("context") for c in d.get("checks") or []}
+        strict = strict or bool(d.get("strict"))
+    for rule in gh_json("api", f"repos/{repo}/rules/branches/{branch}") or []:
+        if rule.get("type") == "required_status_checks":
+            p = rule.get("parameters") or {}
+            checks |= {c.get("context") for c in p.get("required_status_checks") or []}
+            strict = strict or bool(p.get("strict_required_status_checks_policy"))
+    return sorted(c for c in checks if c), strict
+
+
+def last_notice(repo, branch):
+    """The decision dependabot-automerge.yml logged for a PR branch, if any."""
+    runs = gh_json("run", "list", "--repo", repo, "--workflow", AUTOMERGE_WF, "--branch", branch,
+                   "--limit", "1", "--json", "databaseId,conclusion")
+    if not runs:
+        return None
+    run = runs[0]
+    if run.get("conclusion") == "skipped":
+        return "skipped (auto-merge already on, or switched off)"
+    jobs = gh_json("api", f"repos/{repo}/actions/runs/{run['databaseId']}/jobs") or {}
+    for job in jobs.get("jobs", []):
+        rc, log, _ = gh("api", f"repos/{repo}/actions/jobs/{job['id']}/logs")
+        for line in reversed(log.splitlines()):
+            m = re.search(r"##\[(notice|error)\](.*)", line)
+            if m:
+                return m.group(2).strip()
+    return f"run {run.get('conclusion')}"
+
+
+def wf_failures(repo, name, since):
+    """(failures in the window, whether the latest completed run failed)."""
+    runs = gh_json("run", "list", "--repo", repo, "--workflow", name, "--limit", "40",
+                   "--json", "conclusion,status,createdAt,event,url") or []
+    done = [r for r in runs if r.get("status") == "completed" and r.get("conclusion") != "skipped"]
+    latest_failed = bool(done) and done[0].get("conclusion") == "failure"
+    return [r for r in runs if r.get("createdAt", "") >= since and r.get("conclusion") == "failure"], latest_failed
+
+
+def audit(repo, branch, since, now):
+    r = {"repo": repo, "findings": []}
+
+    def find(sev, text):
+        r["findings"].append((sev, text))
+
+    meta = file_text(repo, ".github/repo-metadata.yml")
+    r["level"] = meta_field(meta, "automerge")
+    r["deploys"] = meta_field(meta, "deploys-on-merge")
+    variables = {v["name"]: v["value"] for v in gh_json("variable", "list", "--repo", repo, "--json", "name,value") or []}
+    r["switch"] = variables.get("DEPENDABOT_AUTOMERGE") == "true"
+    r["dispatch"] = variables.get("AUTOMERGE_DISPATCH", "").split()
+    info = gh_json("api", f"repos/{repo}") or {}
+    r["allow_auto_merge"] = bool(info.get("allow_auto_merge"))
+    r["required"], r["strict"] = required_checks(repo, branch)
+    wfs = {f["name"] for f in gh_json("api", f"repos/{repo}/contents/.github/workflows") or [] if isinstance(f, dict)}
+    r["has_automerge_wf"] = "dependabot-automerge.yml" in wfs
+    r["has_keep_wf"] = "dependabot-keep-current.yml" in wfs
+    live = r["switch"] and r["level"] in ("tested", "scanned") and r["has_automerge_wf"]
+    r["live"] = live
+
+    # --- level vs settings ---
+    if r["level"] is None:
+        find("Low", "no `automerge:` level in repo-metadata.yml")
+    elif r["level"] not in LEVELS:
+        find("Medium", f"unknown level `{r['level']}`; the workflow treats it as manual")
+    if r["level"] in ("tested", "scanned") and not r["switch"]:
+        find("Low", f"declared `{r['level']}` but DEPENDABOT_AUTOMERGE is not true, so nothing auto-merges")
+    if r["switch"] and r["level"] in (None, "manual"):
+        find("Low", "DEPENDABOT_AUTOMERGE is true but the level is manual; remove the variable")
+    if live:
+        if not r["has_automerge_wf"]:
+            find("Medium", "switched on but dependabot-automerge.yml is missing")
+        if not r["required"]:
+            find("Medium", "auto-merge is on but main requires no checks; the workflow refuses every PR")
+        if not r["allow_auto_merge"]:
+            find("Medium", "Allow auto-merge is off, so enabling auto-merge fails")
+        if r["level"] == "tested" and r["required"] and all(SCAN_ONLY.search(c) for c in r["required"]):
+            find("Medium", "level `tested` but every required check is a scan; nothing tests the code a bump touches")
+        if r["strict"]:
+            if not r["has_keep_wf"]:
+                find("Medium", "strict branches without dependabot-keep-current.yml: every auto-merge stalls the rest of the queue")
+            elif not r["dispatch"]:
+                find("Medium", "AUTOMERGE_DISPATCH is empty: keep-current fails on every run")
+            for wf in r["dispatch"]:
+                t = file_text(repo, f".github/workflows/{wf}")
+                if t is None:
+                    find("Medium", f"AUTOMERGE_DISPATCH lists `{wf}`, which does not exist")
+                elif "workflow_dispatch" not in t:
+                    find("Medium", f"`{wf}` has no `workflow_dispatch:` trigger, so keep-current cannot re-run it")
+        if r["deploys"] not in (None, "none"):
+            find("Info", f"deploys-on-merge `{r['deploys']}`: auto-merges use GITHUB_TOKEN, which does not trigger push-to-main deploys")
+
+    # --- merged in the window ---
+    merged = gh_json("pr", "list", "--repo", repo, "--state", "merged", "--limit", "100",
+                     "--search", f"author:app/dependabot merged:>={since[:10]}",
+                     "--json", "number,title,mergedAt,mergedBy") or []
+    r["auto_merged"] = [m for m in merged if (m.get("mergedBy") or {}).get("login") in ("app/github-actions", "github-actions")]
+    r["hand_merged"] = [m for m in merged if m not in r["auto_merged"]]
+
+    # --- open PRs ---
+    prs = gh_json("pr", "list", "--repo", repo, "--author", "app/dependabot", "--state", "open", "--limit", "100",
+                  "--json", "number,title,createdAt,mergeStateStatus,autoMergeRequest,headRefName") or []
+    r["stuck"], r["held"], r["unevaluated"] = [], [], []
+    stuck_before = (now - timedelta(days=STUCK_DAYS)).isoformat()
+    for p in prs:
+        if p.get("autoMergeRequest"):
+            if p["createdAt"] < stuck_before:
+                r["stuck"].append(p)
+            continue
+        if not live:
+            continue
+        notice = last_notice(repo, p["headRefName"])
+        if notice and notice.startswith("Left for review"):
+            p["reason"] = notice.split(":", 1)[1].strip()
+            r["held"].append(p)
+        else:
+            p["reason"] = notice or "no auto-merge run yet: opened before the switch-on, or Dependabot has not updated it"
+            r["unevaluated"].append(p)
+    for p in r["stuck"]:
+        find("Low", f"#{p['number']} has had auto-merge on for over {STUCK_DAYS} days ({p['mergeStateStatus']})")
+
+    # --- workflow health ---
+    # Escalate only when the latest run failed: older failures followed by a
+    # green run were fixed, and repeating them weekly is noise.
+    r["automerge_failures"], am_red = wf_failures(repo, AUTOMERGE_WF, since) if r["has_automerge_wf"] else ([], False)
+    r["keep_failures"], keep_red = wf_failures(repo, KEEP_WF, since) if r["has_keep_wf"] else ([], False)
+    for name, fails, red, sev in ((KEEP_WF, r["keep_failures"], keep_red, "Medium"),
+                                  (AUTOMERGE_WF, r["automerge_failures"], am_red, "Low")):
+        if red:
+            extra = "; the queue is stalled" if name == KEEP_WF else ""
+            find(sev, f"`{name}`: latest run failed ({len(fails)} failures this window){extra}")
+        elif fails:
+            find("Info", f"`{name}` failed {len(fails)}× this window, but its latest run succeeded")
+    return r
+
+
+def repos_of(owner):
+    rows = gh_json("repo", "list", owner, "--limit", "200", "--json", "nameWithOwner,isArchived,isFork,defaultBranchRef") or []
+    return [(x["nameWithOwner"], (x.get("defaultBranchRef") or {}).get("name") or "main")
+            for x in rows if not x["isArchived"] and not x["isFork"]]
+
+
+def markdown(results, days):
+    out = [f"### Dependabot auto-merge — last {days} days", "",
+           "| Repo | Level | Live | Auto-merged | Merged by you | Held for you | Not yet evaluated | Stuck | Workflow failures |",
+           "|---|---|---|---|---|---|---|---|---|"]
+    for r in sorted(results, key=lambda x: (x["level"] or "~", x["repo"])):
+        fails = len(r["automerge_failures"]) + len(r["keep_failures"])
+        out.append(f"| `{r['repo'].split('/')[-1]}` | {r['level'] or '—'} | {'✅' if r['live'] else '—'} | "
+                   f"{len(r['auto_merged'])} | {len(r['hand_merged'])} | {len(r['held'])} | {len(r['unevaluated'])} | "
+                   f"{'⚠️ ' + str(len(r['stuck'])) if r['stuck'] else 0} | {'❌ ' + str(fails) if fails else 0} |")
+    total = sum(len(r["auto_merged"]) for r in results)
+    hand = sum(len(r["hand_merged"]) for r in results)
+    out += ["", f"{total} Dependabot PRs auto-merged and {hand} merged by hand in the window."]
+
+    held = [(r["repo"], p) for r in results for p in r["held"]]
+    if held:
+        out += ["", "**Held for you** (the policy declined these on purpose):"]
+        out += [f"- `{repo.split('/')[-1]}` #{p['number']} {p['title'][:70]}: {p['reason']}" for repo, p in held]
+    une = [(r["repo"], p) for r in results for p in r["unevaluated"]]
+    if une:
+        out += ["", "**Not yet evaluated** (a `@dependabot rebase` makes the policy decide):"]
+        out += [f"- `{repo.split('/')[-1]}` #{p['number']} {p['title'][:70]}" for repo, p in une]
+    finds = [(sev, r["repo"], t) for r in results for sev, t in r["findings"]]
+    if finds:
+        out += ["", "**Findings** (fold these into Section 2 at the stated severity):"]
+        order = {"High": 0, "Medium": 1, "Low": 2, "Info": 3}
+        out += [f"- {sev}: `{repo.split('/')[-1]}`: {t}" for sev, repo, t in sorted(finds, key=lambda f: (order[f[0]], f[1]))]
+    return "\n".join(out)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("owners", nargs="+")
+    ap.add_argument("--days", type=int, default=7)
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args()
+    # The digest prints ✅ ⚠️ ❌; a Windows console defaults to cp1252 and cannot.
+    sys.stdout.reconfigure(encoding="utf-8")
+    now = datetime.now(timezone.utc)
+    since = (now - timedelta(days=a.days)).isoformat()
+    repos = [x for o in a.owners for x in repos_of(o)]
+    with ThreadPoolExecutor(6) as ex:
+        results = list(ex.map(lambda rb: audit(rb[0], rb[1], since, now), repos))
+    if a.json:
+        json.dump(results, sys.stdout, indent=1, default=str)
+    else:
+        print(markdown(results, a.days))
+
+
+if __name__ == "__main__":
+    main()
