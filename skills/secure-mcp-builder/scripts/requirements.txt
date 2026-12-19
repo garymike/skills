@@ -6,4 +6,5 @@
 # direct-dependency declarations. Refresh on a schedule and re-run the evals.
 anthropic==2.16.0
 defusedxml==0.7.1
-mcp==1.30.0
+httpx2==2.18.1
+mcp==2.3.0

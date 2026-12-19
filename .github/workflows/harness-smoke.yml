@@ -1,0 +1,44 @@
+name: Harness smoke
+
+# Installs secure-mcp-builder's pinned harness dependencies and connects the
+# harness to a real MCP server over stdio and streamable HTTP. Added after
+# Dependabot's mcp 1.30 -> 2.3 bump (#43) passed every other check while the
+# harness failed at import.
+#
+# Path-filtered, so it is not a required check (a required check that never
+# reports blocks the PR). It still runs on every Dependabot bump to the harness.
+
+on:
+  pull_request:
+    paths:
+      - 'skills/secure-mcp-builder/scripts/**'
+      - 'tests/secure_mcp_builder/**'
+      - '.github/workflows/harness-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: secure-mcp-builder harness smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Install the pinned harness dependencies
+        run: python -m pip install -r skills/secure-mcp-builder/scripts/requirements.txt
+
+      - name: Connect over stdio and streamable HTTP
+        run: python tests/secure_mcp_builder/smoke_connections.py
