@@ -653,6 +653,19 @@ It is read-only and needs only `gh` (variables and branch protection need admin 
 
 Workflow failures are escalated only when the latest run failed; older failures followed by a green run are shown as information.
 
+It also lists every `garymike/security-workflows` pin that moved in the window. Those bumps skip the size rules, the release hold and Dependabot's cooldown (a branch-ref pin has no release date to wait on: one moved ten hours after its commit), and they run with write tokens, so this list is where a person sees them: every new SHA should be a version the owner merged there. It compares the workflow files at both ends of the window, so a direct push shows up as well as a PR. A pin to a commit that is not on that repo's `main` is **High**: GitHub serves a fork's commits under the parent's name, so such a pin can look right and run code nobody merged.
+
+### Require SHA pinning (free, all repos)
+
+A scan reports an unpinned action after the fact. This setting makes GitHub refuse to run it, including actions nested inside other actions:
+
+```bash
+gh api -X PUT repos/<owner>/<repo>/actions/permissions -F enabled=true -f allowed_actions=all -F sha_pinning_required=true
+gh api repos/<owner>/<repo>/actions/permissions --jq .sha_pinning_required   # re-read it
+```
+
+The PUT replaces the whole object, so send the current `enabled` and `allowed_actions` values. Pin every `uses:` first, nested ones included, then prove it with a real run.
+
 ### Why it is built this way (all hit on 2026-12-19)
 
 - **A branch update made with `GITHUB_TOKEN` starts no workflow runs**, so its required checks never report and the PR waits forever. `workflow_dispatch` is the one event that token can trigger. The dispatched runs report the same check names on the new head commit, which is what the required checks read.

@@ -6,6 +6,17 @@ All notable changes to this repo are documented here. Versions match the
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.0] - 2026-12-21
+
+### Added
+- **github-security-audit: the auto-merge digest lists shared workflow pins that moved.** Bumps of the
+  `garymike/security-workflows` pins skip the size rules and the release hold, run with write tokens,
+  and are not delayed by Dependabot's cooldown, so the weekly report is where a person sees them. It
+  compares the workflow files at both ends of the window, so direct pushes show up too. A pin that is
+  not a full SHA, or is not on that repo's `main` (a fork's commit can pass for one), is **High**.
+- **github-security-audit: check that GitHub enforces SHA pinning** (`sha_pinning_required`), with the
+  command to turn it on. Until now a scan only reported unpinned actions.
+
 ## [0.11.1] - 2026-12-19
 
 ### Changed
