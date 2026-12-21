@@ -6,6 +6,18 @@ All notable changes to this repo are documented here. Versions match the
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.1] - 2026-12-21
+
+### Fixed
+- **github-security-audit: the auto-merge digest listed held PRs as "not yet evaluated".** gh 2.108
+  refuses to print job logs without `--allow-escape-sequences`, so the script never saw the reason
+  the workflow logged, and suggested a rebase that changes nothing. It now reads them, and reports a
+  decision it cannot read as a Medium finding instead of guessing.
+- **github-security-audit: the digest reports a stuck auto-merge after 8 hours, not 3 days,** and
+  says why: the failing checks, or a required check that has not reported.
+- **github-security-audit: the reference said dispatched runs satisfy required checks.** GitHub
+  ignores them; `dependabot-keep-current.yml` now posts the results as commit statuses.
+
 ## [0.12.0] - 2026-12-21
 
 ### Added

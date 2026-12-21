@@ -31,7 +31,8 @@ from datetime import datetime, timedelta, timezone
 
 AUTOMERGE_WF = "Dependabot auto-merge"
 KEEP_WF = "Dependabot keep current"
-STUCK_DAYS = 3
+# keep-current runs at least every 6 hours, so a healthy auto-merge lands sooner.
+STUCK_HOURS = 8
 # Required checks that only scan. A `tested` repo needs at least one other.
 SCAN_ONLY = re.compile(
     r"^(scan / |gha-security / |sast / |iac-security / |codeql / |skill-audit / )"
@@ -89,23 +90,56 @@ def required_checks(repo, branch):
     return sorted(c for c in checks if c), strict
 
 
-def last_notice(repo, branch):
-    """The decision dependabot-automerge.yml logged for a PR branch, if any."""
-    runs = gh_json("run", "list", "--repo", repo, "--workflow", AUTOMERGE_WF, "--branch", branch,
-                   "--limit", "1", "--json", "databaseId,conclusion")
-    if not runs:
+def job_log(repo, job_id):
+    """A job's log, or None. gh 2.108 refuses to print one without the flag, because
+    logs carry colour codes; older versions do not know the flag."""
+    path = f"repos/{repo}/actions/jobs/{job_id}/logs"
+    rc, out, err = gh("api", "--allow-escape-sequences", path)
+    if rc and "unknown flag" in err:
+        rc, out, err = gh("api", path)
+    return None if rc else out
+
+
+def stuck_reason(pr, now):
+    """Why an auto-merge has not landed, or None while it is still within normal time."""
+    armed = datetime.fromisoformat(pr["autoMergeRequest"]["enabledAt"].replace("Z", "+00:00"))
+    hours = (now - armed).total_seconds() / 3600
+    if hours < STUCK_HOURS:
         return None
-    run = runs[0]
-    if run.get("conclusion") == "skipped":
-        return "skipped (auto-merge already on, or switched off)"
+    checks = pr.get("statusCheckRollup") or []
+    bad = sorted({c.get("name") or c.get("context") for c in checks
+                  if (c.get("conclusion") or c.get("state")) in ("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED")})
+    if bad:
+        why = "failing: " + ", ".join(bad)
+    elif pr["mergeStateStatus"] == "BLOCKED":
+        why = "BLOCKED with no failed check, so a required check has not reported"
+    else:
+        why = pr["mergeStateStatus"]
+    age = f"{hours:.0f} hours" if hours < 48 else f"{hours / 24:.0f} days"
+    return f"auto-merge on for {age}; {why}"
+
+
+def last_notice(repo, branch):
+    """(decision dependabot-automerge.yml logged for a PR branch or None, whether it was readable)."""
+    runs = gh_json("run", "list", "--repo", repo, "--workflow", AUTOMERGE_WF, "--branch", branch,
+                   "--limit", "10", "--json", "databaseId,conclusion")
+    if runs is None:
+        return None, False
+    # Runs that never decided anything: cancelled by a newer one, or created by a
+    # bot's branch update and waiting for approval.
+    run = next((x for x in runs if x.get("conclusion") not in ("action_required", "cancelled", "", None)), None)
+    if run is None:
+        return None, True
+    if run["conclusion"] == "skipped":
+        return "skipped (auto-merge already on, or switched off)", True
     jobs = gh_json("api", f"repos/{repo}/actions/runs/{run['databaseId']}/jobs") or {}
     for job in jobs.get("jobs", []):
-        rc, log, _ = gh("api", f"repos/{repo}/actions/jobs/{job['id']}/logs")
-        for line in reversed(log.splitlines()):
+        log = job_log(repo, job["id"])
+        for line in reversed((log or "").splitlines()):
             m = re.search(r"##\[(notice|error)\](.*)", line)
             if m:
-                return m.group(2).strip()
-    return f"run {run.get('conclusion')}"
+                return m.group(2).strip(), True
+    return None, False  # it ran, but what it decided could not be read
 
 
 def wf_failures(repo, name, since):
@@ -243,25 +277,30 @@ def audit(repo, branch, since, now):
 
     # --- open PRs ---
     prs = gh_json("pr", "list", "--repo", repo, "--author", "app/dependabot", "--state", "open", "--limit", "100",
-                  "--json", "number,title,createdAt,mergeStateStatus,autoMergeRequest,headRefName") or []
-    r["stuck"], r["held"], r["unevaluated"] = [], [], []
-    stuck_before = (now - timedelta(days=STUCK_DAYS)).isoformat()
+                  "--json", "number,title,createdAt,mergeStateStatus,autoMergeRequest,headRefName,statusCheckRollup") or []
+    r["stuck"], r["held"], r["unevaluated"], r["unreadable"] = [], [], [], []
     for p in prs:
         if p.get("autoMergeRequest"):
-            if p["createdAt"] < stuck_before:
+            p["reason"] = stuck_reason(p, now)
+            if p["reason"]:
                 r["stuck"].append(p)
             continue
         if not live:
             continue
-        notice = last_notice(repo, p["headRefName"])
-        if notice and notice.startswith("Left for review"):
+        notice, readable = last_notice(repo, p["headRefName"])
+        if not readable:
+            r["unreadable"].append(p)
+        elif notice and notice.startswith("Left for review"):
             p["reason"] = notice.split(":", 1)[1].strip()
             r["held"].append(p)
         else:
             p["reason"] = notice or "no auto-merge run yet: opened before the switch-on, or Dependabot has not updated it"
             r["unevaluated"].append(p)
     for p in r["stuck"]:
-        find("Low", f"#{p['number']} has had auto-merge on for over {STUCK_DAYS} days ({p['mergeStateStatus']})")
+        find("Low", f"#{p['number']} is stuck: {p['reason']}")
+    if r["unreadable"]:
+        find("Medium", "could not read what the auto-merge workflow decided for "
+             + ", ".join(f"#{p['number']}" for p in r["unreadable"]) + "; check them by hand")
 
     # --- shared workflow pins ---
     r["pins"], r["pin_moves"] = pin_moves(repo, branch, since)
@@ -309,7 +348,11 @@ def markdown(results, days):
     une = [(r["repo"], p) for r in results for p in r["unevaluated"]]
     if une:
         out += ["", "**Not yet evaluated** (a `@dependabot rebase` makes the policy decide):"]
-        out += [f"- `{repo.split('/')[-1]}` #{p['number']} {p['title'][:70]}" for repo, p in une]
+        out += [f"- `{repo.split('/')[-1]}` #{p['number']} {p['title'][:70]}: {p['reason']}" for repo, p in une]
+    stuck = [(r["repo"], p) for r in results for p in r["stuck"]]
+    if stuck:
+        out += ["", "**Stuck** (approved, but not merging):"]
+        out += [f"- `{repo.split('/')[-1]}` #{p['number']} {p['title'][:70]}: {p['reason']}" for repo, p in stuck]
     moves = {}
     for r in results:
         for _file, _wf, old, new in r["pin_moves"]:
