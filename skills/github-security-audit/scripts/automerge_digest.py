@@ -9,7 +9,9 @@ For every active, non-fork repo of the given owners it reports:
     github-actions) and merged by a person;
   * open Dependabot PRs: stuck with auto-merge on, held by the policy (with the
     reason the workflow logged), or never evaluated;
-  * failures of the two auto-merge workflows in the window.
+  * failures of the two auto-merge workflows in the window;
+  * every `garymike/security-workflows` pin that moved in the window, whoever
+    moved it, and any pin to a commit that is not on that repo's main.
 
 Usage:
   python automerge_digest.py garymike 0-midi            # markdown to stdout
@@ -36,6 +38,10 @@ SCAN_ONLY = re.compile(
     r"|^(CodeQL|Semgrep OSS|Checkov|Analyze|analyze)\b|^CodeQL analyze"
 )
 LEVELS = ("tested", "scanned", "manual")
+# The shared workflows every repo trusts. Their pin bumps skip the size rules and
+# the release hold, so this digest is where a person sees them.
+SHARED = "garymike/security-workflows"
+PIN = re.compile(rf"^\s*(?:-\s*)?uses:\s*[\"']?{re.escape(SHARED)}/([^@\s\"']+)@([^\s\"'#]+)", re.M)
 
 
 def gh(*args):
@@ -109,6 +115,70 @@ def wf_failures(repo, name, since):
     done = [r for r in runs if r.get("status") == "completed" and r.get("conclusion") != "skipped"]
     latest_failed = bool(done) and done[0].get("conclusion") == "failure"
     return [r for r in runs if r.get("createdAt", "") >= since and r.get("conclusion") == "failure"], latest_failed
+
+
+def shared_pins(repo, ref):
+    """{(workflow file, shared workflow): {pinned refs}} at a ref, or None if unreadable."""
+    files = gh_json("api", f"repos/{repo}/contents/.github/workflows?ref={ref}")
+    if not isinstance(files, list):
+        return None
+    pins = {}
+    for f in files:
+        if not f["name"].endswith((".yml", ".yaml")):
+            continue
+        text = file_text(repo, f["path"], ref)
+        if text is None:
+            return None
+        for path, sha in PIN.findall(text):
+            pins.setdefault((f["name"], path.rsplit("/", 1)[-1]), set()).add(sha)
+    return pins
+
+
+def pin_moves(repo, branch, since):
+    """(pins now, moves in the window as (file, shared workflow, old refs, new refs)).
+
+    Compares the two ends of the window rather than reading PRs, so a change made
+    by a direct push shows up too. Pins are None when they could not be read.
+    """
+    now_pins = shared_pins(repo, branch)
+    if now_pins is None:
+        return None, []
+    changed = gh_json("api", f"repos/{repo}/commits?sha={branch}&path=.github/workflows&since={since[:19]}Z&per_page=1")
+    if changed == []:
+        return now_pins, []
+    before = gh_json("api", f"repos/{repo}/commits?sha={branch}&until={since[:19]}Z&per_page=1")
+    if changed is None or before is None:
+        return None, []
+    old_pins = shared_pins(repo, before[0]["sha"]) if before else {}
+    if old_pins is None:  # the folder did not exist yet
+        old_pins = {}
+    return now_pins, [(f, w, sorted(old_pins.get((f, w), ())), sorted(refs))
+                      for (f, w), refs in sorted(now_pins.items()) if refs != old_pins.get((f, w), set())]
+
+
+def foreign_pins(results):
+    """Flag pins to anything but a commit on the shared repo's main.
+
+    GitHub serves a fork's commits under the parent's name, so a pin can look
+    right and still point at code that was never merged there.
+    """
+    where = {}
+    for r in results:
+        for refs in (r["pins"] or {}).values():
+            for ref in refs:
+                where.setdefault(ref, []).append(r)
+    for ref, rs in where.items():
+        if not re.fullmatch(r"[0-9a-f]{40}", ref):
+            sev, why = "High", "is not a full commit SHA"
+        else:
+            d = gh_json("api", f"repos/{SHARED}/compare/main...{ref}?per_page=1")
+            status = d.get("status") if isinstance(d, dict) else None
+            if status in ("identical", "behind"):
+                continue
+            sev, why = (("High", f"is not on its main ({status})") if status else
+                        ("Medium", "could not be compared with its main; check it by hand"))
+        for r in {x["repo"]: x for x in rs}.values():
+            r["findings"].append((sev, f"`{SHARED}` pin `{ref[:12]}` {why}"))
 
 
 def audit(repo, branch, since, now):
@@ -193,6 +263,11 @@ def audit(repo, branch, since, now):
     for p in r["stuck"]:
         find("Low", f"#{p['number']} has had auto-merge on for over {STUCK_DAYS} days ({p['mergeStateStatus']})")
 
+    # --- shared workflow pins ---
+    r["pins"], r["pin_moves"] = pin_moves(repo, branch, since)
+    if r["pins"] is None and wfs:
+        find("Medium", f"could not read the `{SHARED}` pins, so pin moves are not listed")
+
     # --- workflow health ---
     # Escalate only when the latest run failed: older failures followed by a
     # green run were fixed, and repeating them weekly is noise.
@@ -235,6 +310,18 @@ def markdown(results, days):
     if une:
         out += ["", "**Not yet evaluated** (a `@dependabot rebase` makes the policy decide):"]
         out += [f"- `{repo.split('/')[-1]}` #{p['number']} {p['title'][:70]}" for repo, p in une]
+    moves = {}
+    for r in results:
+        for _file, _wf, old, new in r["pin_moves"]:
+            for ref in set(new) - set(old):
+                moves.setdefault(ref, set()).add(r["repo"].split("/")[-1])
+    out += ["", f"**Shared workflow pins moved** to these `{SHARED}` commits (expect only ones you merged):"]
+    rows = []
+    for ref, rs in moves.items():
+        c = (gh_json("api", f"repos/{SHARED}/commits/{ref}") or {}).get("commit") or {}
+        date = ((c.get("committer") or {}).get("date") or "unknown date")[:10]
+        rows.append((date, f"- `{ref[:7]}` ({date}, {(c.get('message') or 'unreadable').splitlines()[0][:80]}): {', '.join(sorted(rs))}"))
+    out += [text for _, text in sorted(rows, reverse=True)] or ["- none"]
     finds = [(sev, r["repo"], t) for r in results for sev, t in r["findings"]]
     if finds:
         out += ["", "**Findings** (fold these into Section 2 at the stated severity):"]
@@ -256,7 +343,10 @@ def main():
     repos = [x for o in a.owners for x in repos_of(o)]
     with ThreadPoolExecutor(6) as ex:
         results = list(ex.map(lambda rb: audit(rb[0], rb[1], since, now), repos))
+    foreign_pins(results)
     if a.json:
+        for r in results:  # JSON has no tuple keys or sets
+            r["pins"] = [{"file": f, "workflow": w, "refs": sorted(v)} for (f, w), v in (r["pins"] or {}).items()]
         json.dump(results, sys.stdout, indent=1, default=str)
     else:
         print(markdown(results, a.days))
