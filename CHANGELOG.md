@@ -6,6 +6,20 @@ All notable changes to this repo are documented here. Versions match the
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.2] - 2026-12-22
+
+### Fixed
+- **github-security-audit: the auto-merge reference matched an older design.** It said each repo
+  carries copies of the workflows (they are callers of `garymike/security-workflows`), that majors
+  never auto-merge (grouped security updates can, at `tested`), and that a PR with auto-merge already
+  on is skipped (it is switched off and judged again).
+- **github-security-audit: `SKILL.md` still called a PR stuck after 3 days** and left the *Stuck* list
+  out of the report. The script has used 8 hours since 0.12.1.
+
+### Added
+- **github-security-audit: how to pause auto-merge** with an `automerge-freeze` issue, how to roll back
+  a bad update, and why updates to release workflows are held.
+
 ## [0.12.1] - 2026-12-21
 
 ### Fixed

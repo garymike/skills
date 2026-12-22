@@ -618,7 +618,7 @@ A `dependabot.yml` listing only `github-actions` still receives security PRs for
 
 ## Dependabot auto-merge
 
-Since 2026-12-19, Dependabot PRs auto-merge in most repos, gated by required checks. Two workflows in `garymike/repo-template` do it, and every switched-on repo carries copies:
+Since 2026-12-19, Dependabot PRs auto-merge in most repos, gated by required checks. Two reusable workflows in `garymike/security-workflows` do it. Each switched-on repo carries only short callers pinned to a SHA (`repo-template` has them), so a logic change is one PR there plus a pin bump in each caller. A pin bump that needs a new permission must change the caller's `permissions:` in the same PR, or the workflow will not start:
 
 - **`dependabot-automerge.yml`** runs on each Dependabot PR. It reads the repo's level from `automerge:` in `.github/repo-metadata.yml` at the base commit, so a PR cannot raise its own level. It then turns on GitHub auto-merge for what that level allows, and GitHub merges once every required check passes.
 
@@ -628,8 +628,12 @@ Since 2026-12-19, Dependabot PRs auto-merge in most repos, gated by required che
   | `scanned` | Actions (minor/patch) and minor/patch security updates | are scans only |
   | `manual` | nothing (also the default) | — |
 
-  Majors never auto-merge, and **below 1.0 a minor bump counts as a major**: Dependabot labels `windows` 0.58 → 0.62 as minor, but Cargo and npm treat it as breaking. The `garymike/security-workflows` pins always go through; Dependabot labels them `semver-major` because a branch ref has no version. The job refuses to act, and fails visibly, when the base branch requires no checks, because `gh pr merge --auto` there merges at once.
+  Majors wait for a person, except in the grouped security updates of a `tested` repo, and **below 1.0 a minor bump counts as a major**: Dependabot labels `windows` 0.58 → 0.62 as minor, but Cargo and npm treat it as breaking. The `garymike/security-workflows` pins always go through; Dependabot labels them `semver-major` because a branch ref has no version. The job refuses to act, and fails visibly, when the base branch requires no checks, because `gh pr merge --auto` there merges at once.
+
+  Actions updates have one more rule, the **release-workflow hold**: an update that changes a workflow able to reach a secret or to publish or sign is left for the owner, so a compromised action cannot reach a signing key or publish token unreviewed. This is deliberate; report it under *Held for you*, not as a fault.
 - **`dependabot-keep-current.yml`** keeps strict queues moving. Every auto-merge leaves the other open PRs `BEHIND`, and neither Dependabot nor GitHub updates them. Merge queues would, but they are organisation-only. So this job updates the oldest auto-merge PR that is behind, one at a time, dispatches the workflows in `AUTOMERGE_DISPATCH`, waits for them, and posts each required check's result as a commit status. The caller must grant `statuses: write`.
+
+**To pause it**, open an issue labelled `automerge-freeze` in the repo. While one is open, no Dependabot PR gets auto-merge, and keep-current switches it off on the PRs that already had it. Closing the issue re-arms it for PRs evaluated from then on; a PR that was switched off needs `@dependabot rebase`. Nothing reverts a bad merge automatically, because Dependabot would propose the same version again and it would merge again. Roll back by hand and comment `@dependabot ignore this patch version` (or minor) on the update. An open freeze issue explains a queue that is not moving, so check for one before reporting a stall.
 
 Per-repo setup:
 
@@ -672,7 +676,7 @@ The PUT replaces the whole object, so send the current `enabled` and `allowed_ac
 
 - **A branch update made with `GITHUB_TOKEN` creates only runs that wait for approval**, so its required checks never report. `workflow_dispatch` runs do start, but **GitHub ignores their checks for required checks**, even on the PR's head commit with the same names: everything is green and the PR stays `BLOCKED` (FlipDial #103, 2026-12-21). Commit statuses do count, so keep-current posts the results as statuses. Nor do those runs fire `workflow_run` when they finish, so it waits for them itself.
 - **On a private repo, `GITHUB_TOKEN` cannot read a PR's `statusCheckRollup`** without `checks: read` and `statuses: read`. The error is `Resource not accessible by integration`. Public repos expose it anyway, so the bug showed up only in the first private repo.
-- **`fetch-metadata` rejects a PR containing a commit Dependabot did not write**, such as the merge commit from a branch update. `dependabot-automerge.yml` therefore skips PRs whose auto-merge is already on.
+- **`fetch-metadata` rejects a PR containing a commit Dependabot did not write**, such as the merge commit from a branch update. keep-current's updates do not hit this, because a `GITHUB_TOKEN` push starts no run. When a run does start on a PR that already has auto-merge, `dependabot-automerge.yml` switches it off first and decides again on the new head, so an approval never carries over to content it did not check. If a person updates the branch by hand, the run fails here and auto-merge stays off until `@dependabot recreate`.
 - **Auto-merges made with `GITHUB_TOKEN` do not trigger push-to-main workflows** (Pages, image publish, CodeQL on push). `deploys-on-merge:` in `repo-metadata.yml` records where that matters; the weekly schedule still scans `main`.
 
 ---
