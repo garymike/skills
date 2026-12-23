@@ -59,7 +59,10 @@ def file_text(repo, path):
 
 
 def is_renovate(login):
-    return "renovate" in (login or "").lower()
+    """A GitHub App with "renovate" in its name. gh writes an App as `app/<slug>`, which
+    no user name can match, and an App can only post where the owner installed it. The
+    name alone is not enough: anyone can register `renovate-something`."""
+    return re.fullmatch(r"app/[\w-]*renovate[\w-]*", (login or "").lower()) is not None
 
 
 def pr_limit(config):
@@ -186,7 +189,7 @@ def read_repo(repo, now):
     issues = gh_json("issue", "list", "--repo", repo, "--state", "open", "--limit", "200", "--json", "title,author,body")
     if issues is None:
         unread.append(f"{repo}: could not list its issues")
-    # By author, not title alone: anyone can open an issue on a public repo.
+    # By author, not title: anyone can open an issue on a public repo.
     boards = [i.get("body") or "" for i in issues or [] if is_renovate((i.get("author") or {}).get("login"))
               and (i["title"] == "Dependency Dashboard" or "## Detected Dependencies" in (i.get("body") or ""))]
 

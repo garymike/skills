@@ -114,6 +114,14 @@ class Config(unittest.TestCase):
             self.assertFalse(rd.CONFIG.fullmatch(p), p)
 
 
+class Author(unittest.TestCase):
+    def test_only_an_installed_app_counts(self):
+        for login in ("app/renovate", "app/garymike-renovate"):
+            self.assertTrue(rd.is_renovate(login), login)
+        for login in ("renovate", "renovate-fan", "renovate[bot]", "app/dependabot", "x/app/renovate", "", None):
+            self.assertFalse(rd.is_renovate(login), login)
+
+
 class ReadRepo(unittest.TestCase):
     def test_unreadable_repo_is_not_a_pass(self):
         with mock.patch.object(rd, "gh_json", return_value=None):
@@ -123,11 +131,11 @@ class ReadRepo(unittest.TestCase):
         with mock.patch.object(rd, "gh_json", return_value={"tree": [{"path": "a.py", "type": "blob"}]}):
             self.assertIsNone(rd.read_repo("o/r", NOW))
 
-    def test_dashboard_must_be_written_by_renovate(self):
+    def test_dashboard_must_be_written_by_renovate(self):   # a user can pick any name but not an App's
         def fake(*a):
             if a[0] == "api":
                 return {"tree": [{"path": "renovate.json", "type": "blob"}]} if "/git/trees/" in a[1] else {"content": "e30="}
-            return [] if a[0] == "pr" else [{"title": "Dependency Dashboard", "author": {"login": "stranger"}, "body": BOARD}]
+            return [] if a[0] == "pr" else [{"title": "Dependency Dashboard", "author": {"login": "renovate-fan"}, "body": BOARD}]
         with mock.patch.object(rd, "gh_json", side_effect=fake):
             self.assertIn("no open Dependency Dashboard", rd.read_repo("o/r", NOW)["findings"][0]["text"])
 
