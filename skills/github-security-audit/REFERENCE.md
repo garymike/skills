@@ -118,6 +118,25 @@ Flag any `@v`, `@main`, `@master` or `@stable` references, including exact tags 
 
 Do not list the files through the git trees API inside a `--jq` filter. An earlier version of this loop did (`git/trees/HEAD?recursive=1` with a `test("\\.ya?ml$")` filter) and returned **zero hits across 17 repos on two consecutive runs while 14 unpinned refs existed** on one of them; the first run was blamed on a jq escaping error, the second slipped through until a direct per-file grep caught it. Whatever the cause, the contents listing is one call per repo and has no escaping to get wrong.
 
+### Check that pinned commits are releases (free)
+
+A full-SHA pin can still be frozen or unreleased. Run:
+
+```bash
+python scripts/check_action_pins.py garymike 0-midi          # markdown for the report
+python scripts/check_action_pins.py garymike 0-midi --json   # raw data
+```
+
+It is read-only, needs `gh` and `git`, and takes under a minute. It looks up every pinned commit among the action's tags:
+
+- **Medium, no version tag:** Dependabot reads no version from the pin, so it either never proposes an update or follows the action's development branch. Pin the commit of the newest release and label it with the full version (`# v4.39.7`). Read what changed first, because the pin may be months behind.
+- **Low, wrong label:** the comment names a different version than the commit. Correct the comment.
+- **Info, follows a branch:** the comment names a branch, so it is on purpose. List it; do not report it as a finding.
+
+Exit status 1 means something could not be read; the *Not checked* lines say what. Report those as unchecked, never as clean.
+
+**Why:** eight repos sat on a July 2026 `github/codeql-action` commit until December. Its only tag was `codeql-bundle-v2.26.0`, so Dependabot's log gave that same commit as the latest version every week, and nothing failed or alerted. `rust-cache` in 0midi was labelled `# v2` while pinned to unreleased commits.
+
 ### Enable push protection (free on public repos)
 
 ```bash

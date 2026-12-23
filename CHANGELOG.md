@@ -6,6 +6,15 @@ All notable changes to this repo are documented here. Versions match the
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.0] - 2026-12-22
+
+### Added
+- **github-security-audit: check that pinned commits are releases** (`scripts/check_action_pins.py`).
+  Dependabot silently never updates an action pinned to a commit with no version tag; eight repos sat
+  on a July CodeQL action until December that way. Reports those as Medium, a version label that does
+  not match its commit as Low, and lists pins that follow a branch on purpose. Anything it could not
+  read is reported as not checked, never as clean.
+
 ## [0.12.2] - 2026-12-22
 
 ### Fixed
