@@ -50,6 +50,7 @@ Run all checks per active non-fork repo. Run in parallel where possible.
 - [ ] **Visibility intent** — read `.github/repo-metadata.yml`; compare `visibility:` field against actual repo visibility; flag mismatches as a finding. If file is missing, note it and infer intent from README/description as a fallback. If user has explicitly confirmed visibility, treat as acknowledged.
 - [ ] **Caller shape** — every `security.yml` has a top-level `permissions: contents: read` block, no `secrets: inherit`, and `upload-sarif: false` on private repos. See [the caller shape](REFERENCE.md#add-the-securityyml-caller-free-all-repos).
 - [ ] **Dependabot auto-merge** — run `python scripts/automerge_digest.py <owner> [<owner>…]` (read-only, `gh` only). It checks each repo's declared `automerge:` level (`tested` / `scanned` / `manual` in `repo-metadata.yml`) against its real settings: required checks, strict, Allow auto-merge, `DEPENDABOT_AUTOMERGE`, `AUTOMERGE_DISPATCH`, and the two workflows. It also lists what auto-merged, what the policy held for the owner, what it hasn't evaluated yet, what is stuck, and which shared-workflow pins moved. See [auto-merge](REFERENCE.md#dependabot-auto-merge).
+- [ ] **Renovate** — run `python scripts/renovate_digest.py <owner> [<owner>…]` (read-only, `gh` only). In repos that Renovate updates, it lists only what needs a person: PRs with security fixes, PRs with failing checks, a full PR queue, problems on the dashboard, a Renovate run that failed or stopped, and actions Renovate does not track. Dependabot alerts do not cover container images, so "0 alerts" says little about these repos. See [Renovate](REFERENCE.md#renovate).
 - [ ] **Workflow run health** — a repo can have `security.yml` and still be scanning nothing. Check per trigger, not just the newest run, and when several repos fail the same trigger inside one window, check GitHub's incident feed before diagnosing the callers. See [workflow run health](REFERENCE.md#workflow-run-health).
 
 #### Why workflow health needs its own check
@@ -93,6 +94,8 @@ Use ✅ / ❌ / ⚠️ in each cell. Add a short inline note where context helps
 **Workflow health** is scored on the last run of *each* trigger, not the newest run overall. Mark ❌ for `startup_failure` or a failing scheduled run, ⚠️ for a stale pin or a repo whose scheduled run has never fired, ✅ only when both push and schedule are green. Never let a green push run stand in for a scheduled one.
 
 After the table and its notes, paste the **auto-merge digest** the script prints: its table, then the *Held for you*, *Not yet evaluated*, *Stuck* and *Shared workflow pins moved* lists. Move its findings into Section 2 at the severity it gives them. *Held for you* is the owner's to-do list: say how many are waiting at the top of the report, not only in the digest.
+
+Then paste the **Renovate digest** and move its findings into Section 2 at the severity it gives them. Raise a PR with security fixes to High if one of its advisories is high or critical and affects the version in use. Do not list routine bumps, and do not merge these PRs: merging an image update can deploy it.
 
 ### Section 2 — Findings by severity
 
