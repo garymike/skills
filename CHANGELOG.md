@@ -6,6 +6,15 @@ All notable changes to this repo are documented here. Versions match the
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.0] - 2026-12-23
+
+### Added
+- **github-security-audit: check repos that Renovate updates** (`scripts/renovate_digest.py`).
+  Dependabot alerts do not cover container images, so homelab read as "0 alerts" while a
+  changedetection.io update with nine advisories waited in a PR. Reports only what needs a person: PRs
+  that fix security problems, PRs with failing checks, a full PR queue, dashboard problems, a Renovate
+  run that failed or stopped, and actions Renovate does not track. Routine bumps are only counted.
+
 ## [0.13.0] - 2026-12-22
 
 ### Added

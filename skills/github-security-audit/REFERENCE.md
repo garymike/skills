@@ -700,6 +700,35 @@ The PUT replaces the whole object, so send the current `enabled` and `allowed_ac
 
 ---
 
+## Renovate
+
+```bash
+python scripts/renovate_digest.py garymike 0-midi          # markdown for the report
+python scripts/renovate_digest.py garymike 0-midi --json   # raw data
+```
+
+It is read-only and needs only `gh`. It covers repos with a Renovate config and leaves routine bumps to the owner's own review.
+
+| Finding | Severity | What to do |
+|---|---|---|
+| The latest Renovate run failed, or none for over 8 days | High | Read the run's log. Like a red Dependabot updater, nothing else here can be trusted until it is fixed |
+| A PR's notes name an advisory (GHSA or CVE) | Medium | Look up each one: its severity, and whether the version in use is affected. Notes cover every release in the range, so some may already be fixed. High if one is high or critical and applies |
+| The dashboard lists a problem, or there is no dashboard | Medium | Fix the problem it names |
+| A PR has failing checks | Low | Read the failing step before calling it flaky; see below |
+| The PR queue is full | Low | Later updates, security fixes included, wait until PRs are merged or closed |
+| An action Renovate does not track | Low | Renovate skips a bare SHA with no version comment. Move the pin by hand or teach Renovate about it |
+
+Never merge these PRs from the audit. An image update can deploy on merge.
+
+Two failures that looked like flaky tests on 2026-12-23 and were not:
+
+- **A signature check** (`Error: verifying with issuer "sigstore.dev"`). The image's publishing had moved to another workflow file, and the check still trusted the old one. Verify the image against the new workflow with `gh attestation verify --signer-workflow` before changing what is trusted.
+- **A version without its checksum.** Renovate moved `gha_runner_version` but not the `gha_runner_sha256` beside it. Take the new value from the release's own asset digest.
+
+Exit status 1 means something could not be read; the *Not checked* lines say what. Report those as unchecked, never as clean. A Renovate that runs under a personal token posts as that person, so its PRs and dashboard are not recognised.
+
+---
+
 ## Gotchas
 
 - `hasVulnerabilityAlertsEnabled` is not a valid `--json` field in `gh repo list` — use the API endpoint instead
