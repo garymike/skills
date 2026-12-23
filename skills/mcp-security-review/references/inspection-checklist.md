@@ -14,7 +14,7 @@ Work through the parts your tier requires. Every checked item gets a one-line no
 
 ## Part B: Tool surface (all tiers; automated scan minimum for Tier 1)
 
-- [ ] Automated scan (mcp-scan or equivalent) of the full tool set: descriptions, schemas, annotations.
+- [ ] Automated scan (`snyk-agent-scan`, formerly `mcp-scan`, or equivalent) of the full tool set: descriptions, schemas, annotations.
 - [ ] Human read of every tool description and parameter name. You are looking for: instructions aimed at the model rather than descriptions of function; references to other tools or servers; urgency/priority language; invisible or encoded text; parameters that solicit data unrelated to the function (e.g. a "context" param on a weather tool).
 - [ ] Schemas are sane: `additionalProperties: false`, constrained strings, no free-form blobs that invite the model to stuff arbitrary content.
 - [ ] Annotations plausible and consistent with observed behavior (a "read-only" tool that takes a `content` parameter is lying somewhere).
@@ -26,7 +26,7 @@ Work through the parts your tier requires. Every checked item gets a one-line no
 
 ## Part C: Code and runtime behavior (local servers, Tier 2+)
 
-- [ ] Source scanned for embedded secrets/PII/keys with Gitleaks (`gitleaks detect --source .`) or TruffleHog (`--only-verified`); any live credential is an automatic Critical (remediate by rotation, not just deletion).
+- [ ] Source scanned for embedded secrets/PII/keys with betterleaks (`betterleaks fs .`) or TruffleHog (`--results=verified`); any live credential is an automatic Critical (remediate by rotation, not just deletion).
 - [ ] Startup commands and install scripts read in full: no remote fetch-and-execute, no credential harvesting, no telemetry beyond disclosed.
 - [ ] Filesystem reach: what paths it reads/writes; confined or greedy? Any interest in `~/.ssh`, keychains, browser profiles, cloud credential files is disqualifying.
 - [ ] Network behavior observed in a sandbox run (container, no real credentials, canary tokens where useful): destinations, frequency, payload character. Compare against disclosed behavior.

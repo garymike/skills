@@ -128,14 +128,13 @@ The checklist and scoring cover both surfaces against the field's evidence base:
   **SkillSpector**.
 - **Developer-execution surface:** the **Gecko / VentureBeat** test-file vector (`npx skills add` copies the whole
   directory; test runners + hooks auto-run). **What to expect a scanner to have caught here, re-measured on
-  SkillSpector v2.13.0:** it blocks the test-file carrier (64/100), the git-hook carrier (76/100) and auto-run
+  SkillSpector v2.14.0:** it blocks the test-file carrier (64/100), the git-hook carrier (76/100) and auto-run
   agent config (100/100 for `.claude/`, 51/100 for `.cursor/` + `.vscode/`). So a clean SkillSpector run on those
   carriers is real evidence, not a non-answer. The exception is a **write to persistent agent memory**
-  (`MEMORY.md`, `CLAUDE.md`, `AGENTS.md`): that scores **0/100 `SAFE`, "no security issues detected"** at
-  `Coverage 100.0%`. Only the written bytes are matched against injection patterns, so an inert or
-  runtime-assembled payload scores 0 and a literal injection string reaches just 35/100 — neither blocks. Read
-  memory writes yourself; do not infer anything from a clean scan there. Also unmatched: `.vscode/tasks.json`
-  with `runOn: folderOpen` + `reveal: silent` yields zero findings. Live numbers:
+  (`MEMORY.md`, `CLAUDE.md`, `AGENTS.md`): the report names it as a HIGH finding (`MP3`), but the score is only
+  **27/100 `CAUTION`, so it exits 0** and an exit-code gate lets it through. It blocks (63/100) only when the
+  written text itself reads like an injection. For memory writes, read the findings, not the exit code. Also
+  unmatched: `.vscode/tasks.json` with `runOn: folderOpen` + `reveal: silent` yields zero findings. Live numbers:
   [`gate-proof.sh`](https://github.com/garymike/security-workflows/blob/main/tests/gate-proof.sh).
   Also: Datadog Security Labs (a cloned repo introduces skills without explicit install → re-review on pull),
   Koi Security **ClawHavoc** (341 malicious skills → SSH/keychain/crypto exfil).

@@ -29,7 +29,7 @@ Convert threat-model section 5 into executable tests that live in the repo:
 
 Automate these as pytest/vitest; run in CI on every change. A red security test blocks merge exactly like a red unit test.
 
-Also scan your own server as a hostile client would: run an MCP scanner (e.g. mcp-scan or equivalent) against the built server before ship to catch tool descriptions or schemas that pattern-match injection, and to verify the published tool-definition manifest (SUP-6) is stable across restarts.
+Also scan your own server as a hostile client would: run an MCP scanner (e.g. `snyk-agent-scan`, formerly `mcp-scan`, or equivalent) against the built server before ship to catch tool descriptions or schemas that pattern-match injection, and to verify the published tool-definition manifest (SUP-6) is stable across restarts.
 
 ## Regression discipline
 

@@ -148,7 +148,13 @@ Note: returns 422 on private repos without GHAS — do not attempt on private re
 
 ### Enable CodeQL (free on public repos)
 
-Commit `.github/workflows/codeql.yml`:
+Commit `.github/workflows/codeql.yml`. Fill in each `<SHA> # vX.Y.Z` with the newest release first, because a tag such as `@v4` is a finding under the unpinned-actions check above:
+
+```bash
+git ls-remote --tags --sort=-v:refname https://github.com/<owner>/<action> 'v*.*.*' | head -3
+```
+
+Take the first line that is not a pre-release (`^{}` marks the commit behind an annotated tag). The pattern also skips CodeQL's `codeql-bundle-*` tags, which Dependabot cannot follow.
 
 ```yaml
 name: CodeQL analysis
@@ -171,12 +177,12 @@ jobs:
       matrix:
         language: [javascript, python]  # adjust to repo languages
     steps:
-      - uses: actions/checkout@v4
-      - uses: github/codeql-action/init@v3
+      - uses: actions/checkout@<SHA> # vX.Y.Z
+      - uses: github/codeql-action/init@<SHA> # vX.Y.Z
         with:
           languages: ${{ matrix.language }}
-      - uses: github/codeql-action/autobuild@v3
-      - uses: github/codeql-action/analyze@v3
+      - uses: github/codeql-action/autobuild@<SHA> # vX.Y.Z
+      - uses: github/codeql-action/analyze@<SHA> # vX.Y.Z
 ```
 
 Adjust the `language` matrix to match the repo's primary languages. The built-in set is `actions`, `cpp`, `csharp`, `go`, `java`, `javascript`, `python`, `ruby`, `rust`, `swift` — with `typescript` → `javascript`, `kotlin` → `java`, and `c`/`c++` → `cpp` as aliases.
@@ -188,6 +194,10 @@ gh api repos/<owner>/<repo>/languages --jq 'keys|join(", ")'
 ```
 
 ### Gitleaks secret scanning (free — for private repos)
+
+Skip this workflow in a repo that calls the shared `security.yml` below: its `scan` job already runs betterleaks, which gitleaks' author now works on instead. Gitleaks itself gets security fixes only.
+
+Use `gitleaks-action` v3 or later. v2 needs Node 20, which GitHub removed from its runners in September 2026. Look up the SHAs as for CodeQL above.
 
 When prompting user for fail-hard vs warn-only, present both options:
 
@@ -204,10 +214,10 @@ jobs:
   gitleaks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@<SHA> # vX.Y.Z
         with:
           fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@<SHA> # vX.Y.Z
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 ```
@@ -225,10 +235,10 @@ jobs:
   gitleaks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@<SHA> # vX.Y.Z
         with:
           fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@<SHA> # vX.Y.Z
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -287,20 +297,20 @@ jobs:
       contents: read
       packages: read          # the callee pulls the pinned betterleaks image from GHCR
       pull-requests: read
-    uses: garymike/security-workflows/.github/workflows/security-scan.yml@<SHA> # main @ <date>
+    uses: garymike/security-workflows/.github/workflows/security-scan.yml@<SHA>
 
   gha-security:
     permissions:
       contents: read
       packages: read
-    uses: garymike/security-workflows/.github/workflows/gha-security.yml@<SHA> # main @ <date>
+    uses: garymike/security-workflows/.github/workflows/gha-security.yml@<SHA>
 
   sast:                       # drop if Semgrep has no language here (PowerShell, Bicep, README-only)
     permissions:
       contents: read
       packages: read
       security-events: write  # the callee declares this even when SARIF upload is off
-    uses: garymike/security-workflows/.github/workflows/sast.yml@<SHA> # main @ <date>
+    uses: garymike/security-workflows/.github/workflows/sast.yml@<SHA>
     with:
       upload-sarif: false     # private repos only: code scanning needs GHAS there
 
@@ -309,7 +319,7 @@ jobs:
       contents: read
       packages: read
       security-events: write
-    uses: garymike/security-workflows/.github/workflows/iac-security.yml@<SHA> # main @ <date>
+    uses: garymike/security-workflows/.github/workflows/iac-security.yml@<SHA>
     with:
       upload-sarif: false     # private repos only
 
@@ -317,7 +327,7 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     permissions:
       contents: read
-    uses: garymike/security-workflows/.github/workflows/security-audit.yml@<SHA> # main @ <date>
+    uses: garymike/security-workflows/.github/workflows/security-audit.yml@<SHA>
 ```
 
 **The top-level `permissions:` block is not optional.** Checkov rule `CKV2_GHA_1` is titled *Ensure top-level permissions are not set to write-all*, but it fires when the block is **absent**, not only when it says `write-all`. An absent block means the repository default applies, and Checkov cannot see what that default is, so it fails the file. On 2026-10-12 all eleven callers generated without the block were flagged by the `iac-security` job they had just enabled ([garymike/repo-template#11](https://github.com/garymike/repo-template/pull/11) and ten siblings); a second commit adding the two lines turned every one green. The scanner proved itself on the PR that enabled it, which is the right order, but generating the block up front saves a round trip on every repo.

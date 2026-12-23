@@ -6,6 +6,25 @@ All notable changes to this repo are documented here. Versions match the
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.2] - 2026-12-23
+
+### Fixed
+- **mcp-security-review: the toolbox secret-scan command failed.** It ran `gitleaks`, which the image
+  no longer contains; it ships betterleaks. The commands for a local install are updated too, with a
+  warning that betterleaks 2.x sends found credentials to their providers when run with `-v`.
+- **mcp-security-review, secure-mcp-builder: `mcp-scan` is now `snyk-agent-scan`.** The review skill
+  also says what that scan needs: a Snyk token, and consent to send tool descriptions to Snyk.
+- **github-security-audit: the workflow templates were out of date and broke the skill's own rules.**
+  They used gitleaks-action v2, which needs the Node 20 that GitHub removed in September, and CodeQL
+  Action v3, which GitHub plans to deprecate this month. They were pinned by tag, which the skill
+  reports as a finding, and the shared-workflow callers carried date comments that the shared scan
+  warns about.
+- **skill-security-review: the SkillSpector results were out of date.** The skill said a write to agent
+  memory scores 0/100 with no findings. SkillSpector now reports it as HIGH but still exits 0, so the
+  skill says to read the findings, not the exit code. Re-measured on v2.14.0.
+- **github-profile: the contribution-snake workflow uses ghaction-github-pages v5**, the first release
+  built for Node 24.
+
 ## [0.14.1] - 2026-12-23
 
 ### Security

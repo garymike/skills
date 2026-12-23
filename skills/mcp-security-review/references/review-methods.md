@@ -21,7 +21,7 @@ Ingesting a GitHub link:
 1. Clone at a pinned commit/tag; record the commit SHA (this is the point-in-time anchor for the report and for later re-assessment). `git clone --depth 1 <url>` then note `git rev-parse HEAD`.
 2. Read the entrypoint and manifest: `SKILL.md`/`README`, `package.json`/`pyproject.toml`, the server bootstrap file. Identify the SDK and transport.
 3. Enumerate the tool/resource/prompt definitions from source: names, descriptions, schemas, annotations. This is the definition set you canonicalize and hash (Part B). Read every description for injection (Part B human read).
-4. Secret scan: `gitleaks detect --source .` and `trufflehog filesystem . --only-verified`. Any live credential is an automatic Critical (remediate by rotation).
+4. Secret scan: `betterleaks fs . --redact` (`dir` instead of `fs` on 1.x) and `trufflehog filesystem . --results=verified`. Any live credential is an automatic Critical (remediate by rotation). TruffleHog does the live check, so leave `-v` off betterleaks: since 2.0 it means validate, not verbose, and sends each credential it finds to its provider.
 5. Dangerous-function grep: `eval`, `exec`, `child_process`, `subprocess`, `os.system`, dynamic import, `pickle.loads`, template rendering on user input. Trace each to whether user/model input can reach it (Part C).
 6. Dependency and integrity: `pip-audit` / `npm audit`, lockfile presence and `lockfile-lint`, Socket.dev for malicious/typosquatted packages. Confirm the package published to PyPI/npm actually builds from this repo (repo↔package correspondence, Part A).
 7. Install-script inspection: read any `postinstall`, setup hooks, or `.mcpb`/bundle manifest for fetch-and-execute.
@@ -65,7 +65,7 @@ it:
 ```
 docker run --rm -v "$PWD:/src:ro" -w /src \
   ghcr.io/garymike/security-workflows/mcp-review-toolbox:latest \
-  gitleaks dir /src --no-banner --redact
+  betterleaks dir /src --no-banner --redact
 ```
 
 The toolbox is an optional accelerator, never a dependency. The scanners are the
@@ -79,11 +79,16 @@ raise risk, never lower it.
 
 | Tool (fast path) | If unavailable, manual equivalent |
 |---|---|
-| `mcp-scan` / `snyk-agent-scan` (tool-surface scan) | The Part B human read of every description and schema is already mandatory — do it, and note the automated scan was skipped. |
-| `gitleaks` / `trufflehog` (secret scan) | Grep source and config for key/token patterns and high-entropy strings; lower recall, so state it. |
+| `snyk-agent-scan`, formerly `mcp-scan` (tool-surface scan) | The Part B human read of every description and schema is already mandatory — do it, and note the automated scan was skipped. |
+| `betterleaks` / `trufflehog` (secret scan) | Grep source and config for key/token patterns and high-entropy strings; lower recall, so state it. |
 | `pip-audit` / `npm audit` (dependency CVEs) | Look up the pinned versions in OSV.dev / GitHub Advisories by hand; if there is no network, record the dependency-CVE check as not performed. |
 | Socket.dev (malicious-package screen) | Manual provenance and install-script read (Part A / Part C); note the automated screen was not run. |
 | Burp / MCP proxy (Part E interception) | If you cannot proxy the traffic, Part E is a stated limitation: lean on static review and say the runtime behavioral check was not done. |
+
+`snyk-agent-scan` is not an offline scanner. It needs a Snyk token, sends tool
+descriptions and skill content to Snyk for analysis, and can start the MCP servers
+listed in the config you point it at. Run it in a sandbox, and only where the
+server's owner accepts that upload; otherwise do the manual read.
 
 Report a class you could not test as "not assessed (tool unavailable)", never as
 "clean".
