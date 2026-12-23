@@ -6,6 +6,13 @@ All notable changes to this repo are documented here. Versions match the
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.1] - 2026-12-23
+
+### Security
+- **github-security-audit: the Renovate digest accepted any author with "renovate" in the name.** On a
+  public repo a stranger could have posted a fake dashboard that hid findings. It now accepts only a
+  GitHub App, which the repo owner has to install.
+
 ## [0.14.0] - 2026-12-23
 
 ### Added
