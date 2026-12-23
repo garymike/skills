@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Action v3, which GitHub plans to deprecate this month. They were pinned by tag, which the skill
   reports as a finding, and the shared-workflow callers carried date comments that the shared scan
   warns about.
+- **skill-security-review: the SkillSpector results were out of date.** The skill said a write to agent
+  memory scores 0/100 with no findings. SkillSpector now reports it as HIGH but still exits 0, so the
+  skill says to read the findings, not the exit code. Re-measured on v2.14.0.
 - **github-profile: the contribution-snake workflow uses ghaction-github-pages v5**, the first release
   built for Node 24.
 
