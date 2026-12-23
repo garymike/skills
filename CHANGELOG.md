@@ -6,6 +6,17 @@ All notable changes to this repo are documented here. Versions match the
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.3] - 2026-12-23
+
+### Fixed
+- **mcp-security-review: the toolbox secret-scan command works with the current image.** The image now
+  ships betterleaks 2.x, which replaced `dir` with `fs`. The command also turns off credential
+  validation, so a credential it finds is not sent to its provider.
+
+### Changed
+- **github-security-audit: says where a false positive from the shared secret scan goes.** The scan runs
+  betterleaks 2.x, which reads `.betterleaks-values` and no longer reads `.gitleaksignore`.
+
 ## [0.14.2] - 2026-12-23
 
 ### Fixed
