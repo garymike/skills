@@ -21,7 +21,7 @@ Ingesting a GitHub link:
 1. Clone at a pinned commit/tag; record the commit SHA (this is the point-in-time anchor for the report and for later re-assessment). `git clone --depth 1 <url>` then note `git rev-parse HEAD`.
 2. Read the entrypoint and manifest: `SKILL.md`/`README`, `package.json`/`pyproject.toml`, the server bootstrap file. Identify the SDK and transport.
 3. Enumerate the tool/resource/prompt definitions from source: names, descriptions, schemas, annotations. This is the definition set you canonicalize and hash (Part B). Read every description for injection (Part B human read).
-4. Secret scan: `betterleaks fs . --redact` (`dir` instead of `fs` on 1.x) and `trufflehog filesystem . --results=verified`. Any live credential is an automatic Critical (remediate by rotation). TruffleHog does the live check, so leave `-v` off betterleaks: since 2.0 it means validate, not verbose, and sends each credential it finds to its provider.
+4. Secret scan: `betterleaks fs . --redact` and `trufflehog filesystem . --results=verified`. Any live credential is an automatic Critical (remediate by rotation). TruffleHog does the live check, so leave `-v` off betterleaks: since 2.0 it means validate, not verbose, and sends each credential it finds to its provider.
 5. Dangerous-function grep: `eval`, `exec`, `child_process`, `subprocess`, `os.system`, dynamic import, `pickle.loads`, template rendering on user input. Trace each to whether user/model input can reach it (Part C).
 6. Dependency and integrity: `pip-audit` / `npm audit`, lockfile presence and `lockfile-lint`, Socket.dev for malicious/typosquatted packages. Confirm the package published to PyPI/npm actually builds from this repo (repo↔package correspondence, Part A).
 7. Install-script inspection: read any `postinstall`, setup hooks, or `.mcpb`/bundle manifest for fetch-and-execute.
@@ -65,7 +65,7 @@ it:
 ```
 docker run --rm -v "$PWD:/src:ro" -w /src \
   ghcr.io/garymike/security-workflows/mcp-review-toolbox:latest \
-  betterleaks dir /src --no-banner --redact
+  betterleaks fs /src --no-banner --redact --validate=false --analyze=false
 ```
 
 The toolbox is an optional accelerator, never a dependency. The scanners are the

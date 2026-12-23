@@ -334,6 +334,8 @@ jobs:
 
 Keep the top-level block at `contents: read` and let each job raise its own permissions to exactly what its callee declares. The job-level block is the ceiling the callee sees; the top-level block is only the default for jobs that set nothing. Never add `secrets: inherit`; none of the callees need a secret. Pass `upload-sarif: false` on private repos, where code scanning needs GHAS and the upload step would fail; findings stay available as run artifacts.
 
+**A value the `scan` job flags that is not a secret** goes in `.betterleaks-values` in that repo's root, as the SHA-256 of the value, one per line, with a comment saying why it is harmless. The job runs betterleaks 2.x, which does not read `.gitleaksignore`; only a repo on an older pin still uses that file. Never list a real credential: rotate it.
+
 ### Add SECURITY.md (free, all repos)
 
 Minimal template to commit at `SECURITY.md` in the repo root:
