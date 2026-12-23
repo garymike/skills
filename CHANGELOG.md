@@ -6,6 +6,18 @@ All notable changes to this repo are documented here. Versions match the
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.4] - 2026-12-23
+
+### Changed
+- **github-security-audit: a repo that inherits its security policy passes the SECURITY.md check.**
+  GitHub shows the default from the owner's public `.github` repo on any repo without its own file.
+  The skill used to look only for a file in the repo, so it would have reported every such repo and
+  offered to add a copy back. It now checks for the account default first, says how, and gives
+  wording for a shared policy.
+
+### Removed
+- This repo's own `SECURITY.md`. It inherits the policy from `garymike/.github`.
+
 ## [0.14.3] - 2026-12-23
 
 ### Fixed
