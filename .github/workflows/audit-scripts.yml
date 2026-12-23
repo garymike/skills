@@ -1,0 +1,38 @@
+name: Audit scripts
+
+# Offline unit tests for the github-security-audit scripts. Standard library only.
+#
+# Path-filtered, so it is not a required check (a required check that never
+# reports blocks the PR).
+
+on:
+  pull_request:
+    paths:
+      - 'skills/github-security-audit/scripts/**'
+      - 'tests/github_security_audit/**'
+      - '.github/workflows/audit-scripts.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: github-security-audit script tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Test
+        run: python -m unittest discover -s tests/github_security_audit -v
