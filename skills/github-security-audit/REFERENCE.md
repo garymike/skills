@@ -338,7 +338,29 @@ Keep the top-level block at `contents: read` and let each job raise its own perm
 
 ### Add SECURITY.md (free, all repos)
 
-Minimal template to commit at `SECURITY.md` in the repo root:
+**Check for an account default first.** GitHub shows a repo's own policy (root, `.github/` or `docs/`). When the repo has none, it shows the default from the owner's **public** `.github` repo, on public and private repos alike. A repo that inherits one has a policy: score it ✅ "inherited" and do not add a file. Adding one back puts a copy where a single shared policy was the point.
+
+```bash
+gh api repos/<owner>/.github --jq '.visibility'                         # must be "public"; a 404 means no default
+gh api repos/<owner>/.github/contents/SECURITY.md --jq '.path'          # also try .github/SECURITY.md and docs/SECURITY.md
+```
+
+The default covers every repo the owner has, so one file fixes this finding everywhere. Prefer it when several repos lack a policy. A repo keeps its own file when it says something the shared one cannot: supported versions, a threat model, or a different way to report. Repos in another organization do not inherit from a personal account's `.github`.
+
+A shared policy cannot link to one repo, so word the report route generically:
+
+```markdown
+# Security Policy
+
+## Reporting a vulnerability
+
+Please do not open a public issue for security vulnerabilities.
+
+Open the Security tab of the affected repository and choose "Report a vulnerability".
+If that option is not available, contact @<owner> directly.
+```
+
+Minimal template for a repo that needs its own, committed at `SECURITY.md` in the repo root:
 
 ```markdown
 # Security Policy

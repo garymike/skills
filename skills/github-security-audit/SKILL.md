@@ -44,7 +44,7 @@ Run all checks per active non-fork repo. Run in parallel where possible.
 - [ ] **Actions default permissions** set to read-only
 - [ ] **Action version pinning** — list `.github/workflows/` through the contents API and scan every file for `@tag` refs; the tree-API loop in older versions of this skill returned zero hits estate-wide while 14 unpinned refs existed. See [the scan](REFERENCE.md#check-for-unpinned-actions-in-workflows-free). Then confirm GitHub enforces it: `sha_pinning_required` is `true` in `gh api repos/<owner>/<repo>/actions/permissions`. Last, run `python scripts/check_action_pins.py <owner> [<owner>…]` (read-only) to catch pins that are not releases, which Dependabot silently never updates. See [release pins](REFERENCE.md#check-that-pinned-commits-are-releases-free).
 - [ ] **Delete-branch-on-merge** enabled
-- [ ] **SECURITY.md** exists (public repos especially)
+- [ ] **SECURITY.md** — the repo has its own (root, `.github/` or `docs/`), or inherits the default from the owner's public `.github` repo. Either is ✅; mark an inherited one "inherited". Never add a copy to a repo that inherits one. See [the check](REFERENCE.md#add-securitymd-free-all-repos)
 - [ ] **CodeQL** analysis enabled (free for public repos)
 - [ ] **Sensitive files** in public repos (scan git tree for `.env`, `.pem`, `.key`, credentials)
 - [ ] **Visibility intent** — read `.github/repo-metadata.yml`; compare `visibility:` field against actual repo visibility; flag mismatches as a finding. If file is missing, note it and infer intent from README/description as a fallback. If user has explicitly confirmed visibility, treat as acknowledged.
