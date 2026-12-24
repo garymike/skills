@@ -378,8 +378,19 @@ We will acknowledge receipt within 48 hours and aim to resolve critical issues w
 ### Enable private vulnerability reporting (free, public repos)
 
 ```bash
+gh api repos/<owner>/<repo>/private-vulnerability-reporting --jq '.enabled'   # private repos answer 404: n/a
 gh api repos/<owner>/<repo>/private-vulnerability-reporting -X PUT
 ```
+
+### Turn a wiki off (free, all repos)
+
+```bash
+gh api repos/<owner>/<repo> --jq '.has_wiki'
+git ls-remote https://github.com/<owner>/<repo>.wiki.git HEAD   # a commit: it has pages; "not found": it is empty
+gh repo edit <owner>/<repo> --enable-wiki=false
+```
+
+If it has pages, ask the owner before turning it off. A wiki in use stays on and is declared instead, with a top-level line `wiki: enabled` in `.github/repo-metadata.yml`. Turning a wiki off hides its pages without deleting them; they come back when it is turned on again.
 
 ### Scan for sensitive files in public repos
 
