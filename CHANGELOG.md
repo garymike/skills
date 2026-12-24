@@ -6,6 +6,18 @@ All notable changes to this repo are documented here. Versions match the
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.5] - 2026-12-23
+
+### Added
+- **github-security-audit: checks wikis and private vulnerability reporting.** The shared
+  `security-audit.yml` in `garymike/security-workflows` has both checks, and the skill now uses the same
+  rules. A wiki has to be off, or declared with `wiki: enabled` in `.github/repo-metadata.yml`. On public
+  repos, private vulnerability reporting has to be on, because the "Report a vulnerability" button exists
+  only then. Both are columns in the summary table and Low findings, and the reference says how to turn a
+  wiki off.
+- **github-security-audit: says what a new repo starts with.** A template copies files and not settings,
+  so the wiki is on and private vulnerability reporting is off.
+
 ## [0.14.4] - 2026-12-23
 
 ### Changed
