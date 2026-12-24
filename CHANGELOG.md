@@ -6,6 +6,18 @@ All notable changes to this repo are documented here. Versions match the
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.6] - 2026-12-24
+
+### Added
+- **github-security-audit: checks what private repos spend on Actions.** It looks for shared scans on
+  hosted runners when the owner has a self-hosted one, keep-current callers that run more than they
+  need to, frequent schedules, and CI that repeats a PR's run after the merge. The new-repo check
+  covers it too. A public repo that can run on a self-hosted runner is a High finding.
+
+### Changed
+- **github-security-audit: an auto-merge PR counts as stuck after 36 hours, not 8.** The keep-current
+  backstop now runs once a day, so the old limit would have reported healthy PRs as stuck.
+
 ## [0.14.5] - 2026-12-23
 
 ### Added

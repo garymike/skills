@@ -18,7 +18,7 @@
 | Branch protection (private repos) | ✗ | ✓ | ✓ |
 | Signed commits enforcement | ✓ public | ✓ | ✓ |
 | Delete-branch-on-merge | ✓ all repos | ✓ | ✓ |
-| GitHub Actions (gitleaks workflow) | ✓ 2,000 min/mo private | ✓ | ✓ |
+| GitHub Actions on hosted runners | ✓ public; private repos draw on a monthly included amount | ✓ larger amount | ✓ |
 | SECURITY.md | ✓ all repos | ✓ | ✓ |
 | Private vulnerability reporting | ✓ public repos | ✓ | ✓ |
 
@@ -680,6 +680,36 @@ A `dependabot.yml` listing only `github-actions` still receives security PRs for
 
 ---
 
+## Paid Actions minutes
+
+Hosted runners are free on public repos. On a private repo every job is rounded up to a whole minute and draws on the plan's included amount, then on the budget. Self-hosted minutes were free when this was written (December 2026); GitHub has postponed a charge for them, so check the current pricing page. Small jobs add up: in one account, four or five short scan jobs per PR across a dozen private repos were about half of a month's spend.
+
+List what to look at, for each private repo (read-only):
+
+```bash
+r=<owner>/<repo>
+gh variable list --repo "$r" | grep -E 'SECURITY_RUNNER|DEPENDABOT_AUTOMERGE'
+for f in $(gh api "repos/$r/contents/.github/workflows" --jq '.[].name'); do
+  gh api "repos/$r/contents/.github/workflows/$f" -H 'Accept: application/vnd.github.raw' |
+    grep -nE 'runs-on:|runner:|cron:|uses: garymike/security-workflows|workflow_run.head_branch' | sed "s|^|$f:|"
+done
+```
+
+| Look for | Fix | Trade-off |
+|---|---|---|
+| Shared scans that end up on a hosted runner (no `runner:` line, or it falls back to `ubuntu-latest` and `SECURITY_RUNNER` is not set) while the owner has a disposable self-hosted runner. A fallback to a self-hosted label is fine | Let the runner serve the repo first, then set `SECURITY_RUNNER` to its label (older callers need `runner: ${{ vars.SECURITY_RUNNER \|\| 'ubuntu-latest' }}` on each scan job) | Scans wait while the runner is down, and block merges where they are required |
+| `dependabot-keep-current.yml` with no `workflow_run.head_branch` test, or a cron more than once a day | Copy the current caller from `repo-template` | A Dependabot PR left behind by another merge can wait a day |
+| Any other schedule more than once a day | Ask the owner what it protects before slowing it | Slower detection |
+| CI on `push: main` where a ruleset requires an up-to-date PR and nobody can bypass it | Limit the push trigger to the lockfile and the workflow file, which keeps the dependency cache | None while the rule holds |
+
+A workflow that holds credentials or a write token (Renovate, keep-current, releases) stays on hosted runners.
+
+**Never point a public repo at a self-hosted runner**, and never set `SECURITY_RUNNER` there: a fork's pull request could run code on that machine. When a private repo is about to go public, delete the variable, or put `ubuntu-latest` back, first.
+
+For real figures, ask the owner for GitHub's **Billing and licensing > Usage** page, grouped by repository. To estimate from the API, take each job's `started_at` and `completed_at`, round up to a minute, skip jobs with `conclusion: skipped`, and count only jobs whose `runner_group_name` is `GitHub Actions`. Don't use `/actions/runs/<id>/timing`: it returned zero for billed runs (December 2026).
+
+---
+
 ## Dependabot auto-merge
 
 Since 2026-12-19, Dependabot PRs auto-merge in most repos, gated by required checks. Two reusable workflows in `garymike/security-workflows` do it. Each switched-on repo carries only short callers pinned to a SHA (`repo-template` has them), so a logic change is one PR there plus a pin bump in each caller. A pin bump that needs a new permission must change the caller's `permissions:` in the same PR, or the workflow will not start:
@@ -717,7 +747,7 @@ It is read-only and needs only `gh` (variables and branch protection need admin 
 
 - **Held for you:** the workflow declined to auto-merge it, and the reason it logged is quoted. These are the owner's to-do list. They merge normally once their checks pass and the branch is up to date. Nothing needs bypassing. Use the PR's *Update branch* button, or `PUT /pulls/N/update-branch`.
 - **Not yet evaluated:** opened before the repo was switched on, or never updated since. `@dependabot rebase` makes the policy decide. Dependabot can take an hour or more to act on it.
-- **Stuck:** auto-merge has been on for more than 8 hours without merging (keep-current runs at least every 6). The reason names the failing checks, or says that a required check has not reported.
+- **Stuck:** auto-merge has been on for more than 36 hours without merging (keep-current's backstop runs once a day, and GitHub can start a schedule many hours late). The reason names the failing checks, or says that a required check has not reported.
 
 If the script cannot read what the workflow decided, it says so as a **Medium** finding rather than guessing. gh 2.108 refuses to print job logs, which carry colour codes, without `--allow-escape-sequences`; before that was handled, every held PR was listed as not yet evaluated.
 
