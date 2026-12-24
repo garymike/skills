@@ -31,8 +31,9 @@ from datetime import datetime, timedelta, timezone
 
 AUTOMERGE_WF = "Dependabot auto-merge"
 KEEP_WF = "Dependabot keep current"
-# keep-current runs at least every 6 hours, so a healthy auto-merge lands sooner.
-STUCK_HOURS = 8
+# keep-current's backstop runs once a day, and GitHub can start a schedule many hours late, so a
+# healthy auto-merge can wait more than a day.
+STUCK_HOURS = 36
 # Required checks that only scan. A `tested` repo needs at least one other.
 SCAN_ONLY = re.compile(
     r"^(scan / |gha-security / |sast / |iac-security / |codeql / |skill-audit / )"
