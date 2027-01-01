@@ -22,30 +22,30 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: garymike/security-workflows/.github/workflows/security-scan.yml@74ee08de941698862b4d2a33e5667ea425d07a21
+    uses: garymike/security-workflows/.github/workflows/security-scan.yml@71b1d99bed88adeca5aa724f074abd8421c8d813
 
   gha-security:
     permissions:
       contents: read
       packages: read
-    uses: garymike/security-workflows/.github/workflows/gha-security.yml@74ee08de941698862b4d2a33e5667ea425d07a21
+    uses: garymike/security-workflows/.github/workflows/gha-security.yml@71b1d99bed88adeca5aa724f074abd8421c8d813
 
   skill-audit:
     permissions:
       contents: read
       packages: read
       security-events: write
-    uses: garymike/security-workflows/.github/workflows/skill-audit.yml@74ee08de941698862b4d2a33e5667ea425d07a21
+    uses: garymike/security-workflows/.github/workflows/skill-audit.yml@71b1d99bed88adeca5aa724f074abd8421c8d813
 
   sast:
     permissions:
       contents: read
       packages: read
       security-events: write
-    uses: garymike/security-workflows/.github/workflows/sast.yml@74ee08de941698862b4d2a33e5667ea425d07a21
+    uses: garymike/security-workflows/.github/workflows/sast.yml@71b1d99bed88adeca5aa724f074abd8421c8d813
 
   audit:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     permissions:
       contents: read
-    uses: garymike/security-workflows/.github/workflows/security-audit.yml@74ee08de941698862b4d2a33e5667ea425d07a21
+    uses: garymike/security-workflows/.github/workflows/security-audit.yml@71b1d99bed88adeca5aa724f074abd8421c8d813
